@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+{% block title %}Student List — {{ class_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2><i class="bi bi-people me-2"></i>Student Performance List — {{ class_label }}</h2>
+        <p class="text-secondary mb-0">Complete student-wise marks, grades & results</p>
+    </div>
+    <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+</div>
+
+{% if no_data %}
+<div class="alert alert-warning"><i class="bi bi-info-circle me-2"></i>No result data loaded for {{ class_label }}. Upload a gazette file first.</div>
+{% elif not students %}
+<div class="alert alert-info"><i class="bi bi-info-circle me-2"></i>No student data available.</div>
+{% else %}
+
+<div class="glass-card-static mb-3 fade-in-up">
+    <!-- ── Toolbar: Search | Filter | Count … Toggle ── -->
+    <div class="student-toolbar">
+        <div class="toolbar-left">
+            <div class="student-search">
+                <i class="bi bi-search search-icon"></i>
+                <input type="text" id="studentSearch" class="form-control form-control-dark" placeholder="Search by name or roll no…" oninput="applyFilters()">
+            </div>
+            <select id="resultFilter" class="filter-select" onchange="applyFilters()">
+                <option value="ALL">All Results</option>
+                <option value="PASS">Pass</option>
+                <option value="COMP">Compartment</option>
+                <option value="FAIL">Fail / Essential Repeat</option>
+            </select>
+            <span class="student-count-badge" id="visibleCount">
+                <i class="bi bi-people-fill"></i>
+                <span id="countText">{{ students|length }} students</span>
+            </span>
+        </div>
+        <div class="toolbar-right">
+            <div class="toggle-wrapper">
+                <span class="toggle-label">All Columns</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="toggleAllCols" onchange="toggleAllColumns()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Compact Table (default) ── -->
+    <div class="table-responsive" style="max-height:75vh;overflow-y:auto" id="compactTableWrap">
+        <table class="table table-dark-custom mb-0" id="compactTable">
+            <thead style="position:sticky;top:0;z-index:2">
+                <tr>
+                    <th style="width:50px">S.No.</th>
+                    <th class="sort-header" onclick="sortTable('compact',1,'num')">Roll No <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',2,'str')">Name <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',3,'str')">Gender <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th>Result</th>
+                    <th class="sort-header" onclick="sortTable('compact',5,'num')">Total <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',6,'num')">Percentage <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th style="text-align:center">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in students %}
+                <tr class="student-row student-row-compact" data-result="{{ s.result_status|upper if s.result_status else '' }}">
+                    <td>{{ loop.index }}</td>
+                    <td>{{ s.roll_no }}</td>
+                    <td style="font-weight:500;white-space:nowrap">{{ s.name or '—' }}</td>
+                    <td>{{ 'Boy' if s.gender == 'M' else 'Girl' }}</td>
+                    <td>
+                        {% set status = s.result_status|upper if s.result_status else '' %}
+                        <span class="badge-custom {% if status == 'PASS' %}badge-pass{% elif 'COMP' in status %}badge-comp{% elif 'FAIL' in status or 'ESSENTIAL' in status %}badge-fail{% else %}badge-absent{% endif %}">{{ status }}</span>
+                    </td>
+                    <td style="font-weight:700;color:var(--accent)">{{ s.total_marks or 0 }}</td>
+                    <td>
+                        {% set pct = ((s.total_marks or 0) / 5) %}
+                        <span class="pct-pill">
+                            {{ pct|format_number }}%
+                        </span>
+                    </td>
+                    <td style="text-align:center">
+                        <button class="btn-detailed-view" onclick="openStudentModal({{ loop.index0 }})">
+                            <i class="bi bi-eye"></i> Detailed View
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ── Full Table (toggle ON) ── -->
+    <div class="table-responsive" style="max-height:75vh;overflow-y:auto;display:none" id="fullTableWrap">
+        <table class="table table-dark-custom mb-0" id="fullTable">
+            <thead style="position:sticky;top:0;z-index:2">
+                <tr>
+                    <th style="width:50px">S.No.</th>
+                    <th class="sort-header" onclick="sortTable('full',1,'num')">Roll No <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',2,'str')">Name <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',3,'str')">Gender <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th>Result</th>
+                    {% for i in range(6) %}
+                    <th>Sub {{ i+1 }}</th>
+                    <th>Mk</th>
+                    <th>Gr</th>
+                    {% endfor %}
+                    <th class="sort-header" onclick="sortTable('full',23,'num')">Total <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',24,'num')">% <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th>PI</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in students %}
+                <tr class="student-row" data-result="{{ s.result_status|upper if s.result_status else '' }}">
+                    <td>{{ loop.index }}</td>
+                    <td>{{ s.roll_no }}</td>
+                    <td style="font-weight:500;white-space:nowrap">{{ s.name or '—' }}</td>
+                    <td>{{ 'Boy' if s.gender == 'M' else 'Girl' }}</td>
+                    <td>
+                        {% set status = s.result_status|upper if s.result_status else '' %}
+                        <span class="badge-custom {% if status == 'PASS' %}badge-pass{% elif 'COMP' in status %}badge-comp{% elif 'FAIL' in status or 'ESSENTIAL' in status %}badge-fail{% else %}badge-absent{% endif %}">{{ status }}</span>
+                    </td>
+                    {% for sub in s.subjects[:6] %}
+                    <td class="small" style="white-space:nowrap">{{ sub.subject_code }}</td>
+                    <td>{{ sub.marks }}</td>
+                    <td><span class="{% if sub.grade == 'A1' %}text-success fw-bold{% elif sub.grade == 'E' %}text-danger{% endif %}">{{ sub.grade }}</span></td>
+                    {% endfor %}
+                    {% for _ in range(6 - (s.subjects|length if s.subjects|length < 6 else 6)) %}
+                    <td>—</td><td>—</td><td>—</td>
+                    {% endfor %}
+                    <td style="font-weight:700;color:var(--accent)">{{ s.total_marks or 0 }}</td>
+                    <td>{{ ((s.total_marks or 0) / 5)|format_number }}%</td>
+                    <td>{{ s.pi_value|format_number or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── Student Detail Modal ── -->
+<div class="student-modal-overlay" id="studentModal" onclick="closeModalOutside(event)">
+    <div class="student-modal" onclick="event.stopPropagation()">
+        <div class="student-modal-header">
+            <button class="modal-close" onclick="closeStudentModal()" title="Close"><i class="bi bi-x-lg"></i></button>
+            <h3 class="student-name" id="modalName">—</h3>
+            <div class="student-meta">
+                <span><i class="bi bi-hash"></i> Roll No: <strong id="modalRoll">—</strong></span>
+                <span><i class="bi bi-gender-ambiguous"></i> <span id="modalGender">—</span></span>
+                <span id="modalResultBadge"></span>
+            </div>
+        </div>
+
+        <div class="modal-stats-row">
+            <div class="modal-stat-card">
+                <div class="stat-icon-sm"><i class="bi bi-calculator"></i></div>
+                <div class="stat-value-lg text-success-c" id="modalTotal">—</div>
+                <div class="stat-label-sm">Total Marks</div>
+            </div>
+            <div class="modal-stat-card">
+                <div class="stat-icon-sm"><i class="bi bi-percent"></i></div>
+                <div class="stat-value-lg text-accent" id="modalPct">—</div>
+                <div class="stat-label-sm">Percentage</div>
+            </div>
+            <div class="modal-stat-card">
+                <div class="stat-icon-sm"><i class="bi bi-trophy"></i></div>
+                <div class="stat-value-lg text-primary-c" id="modalRank">—</div>
+                <div class="stat-label-sm">Class Rank</div>
+            </div>
+        </div>
+
+        <div class="modal-subjects-section">
+            <div class="modal-subjects-title"><i class="bi bi-journal-bookmark"></i> Subject-wise Performance</div>
+            <div id="modalSubjects"></div>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// ── Student data for modal ──
+const studentsData = {{ students | tojson | safe if students else '[]' }};
+const totalStudents = studentsData.length;
+
+const subjectNamesMap = {
+{% for s in students %}
+    {% for sub in s.subjects %}
+        "{{ sub.subject_code }}": "{{ get_subject_name(class_level, sub.subject_code) | default(sub.subject_code, true) }}",
+    {% endfor %}
+{% endfor %}
+};
+
+// Pre-compute ranks by total_marks descending
+const rankMap = {};
+(function computeRanks() {
+    const sorted = studentsData.map((s, i) => ({ idx: i, marks: s.total_marks || 0 }))
+        .sort((a, b) => b.marks - a.marks);
+    let rank = 1;
+    for (let i = 0; i < sorted.length; i++) {
+        if (i > 0 && sorted[i].marks < sorted[i - 1].marks) rank = i + 1;
+        rankMap[sorted[i].idx] = rank;
+    }
+})();
+
+// ── Sort state ──
+const sortState = { compact: { col: -1, dir: 'none' }, full: { col: -1, dir: 'none' } };
+
+function sortTable(tableId, colIdx, type) {
+    const table = document.getElementById(tableId === 'compact' ? 'compactTable' : 'fullTable');
+    const tbody = table.querySelector('tbody');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const state = sortState[tableId];
+
+    // Clear all sort-header classes in this table
+    table.querySelectorAll('.sort-header').forEach(th => th.classList.remove('sort-asc', 'sort-desc'));
+
+    // Determine sort direction
+    if (state.col === colIdx) {
+        state.dir = state.dir === 'asc' ? 'desc' : (state.dir === 'desc' ? 'none' : 'asc');
+    } else {
+        state.col = colIdx;
+        state.dir = 'asc';
+    }
+
+    if (state.dir === 'none') {
+        // Reset to original order
+        rows.sort((a, b) => {
+            return parseInt(a.getAttribute('data-orig-idx') || 0) - parseInt(b.getAttribute('data-orig-idx') || 0);
+        });
+    } else {
+        // Mark the active header
+        const ths = table.querySelectorAll('thead th');
+        if (ths[colIdx]) ths[colIdx].classList.add(state.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+
+        rows.sort((a, b) => {
+            let aVal = a.cells[colIdx]?.textContent.trim() || '';
+            let bVal = b.cells[colIdx]?.textContent.trim() || '';
+            if (type === 'num') {
+                aVal = parseFloat(aVal.replace('%', '')) || 0;
+                bVal = parseFloat(bVal.replace('%', '')) || 0;
+                return state.dir === 'asc' ? aVal - bVal : bVal - aVal;
+            }
+            return state.dir === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+        });
+    }
+
+    rows.forEach(r => tbody.appendChild(r));
+    renumberRows(tableId);
+}
+
+function renumberRows(tableId) {
+    const table = document.getElementById(tableId === 'compact' ? 'compactTable' : 'fullTable');
+    let num = 1;
+    table.querySelectorAll('tbody tr').forEach(row => {
+        if (row.style.display !== 'none') {
+            row.cells[0].textContent = num++;
+        }
+    });
+}
+
+// ── Filters ──
+function applyFilters() {
+    const q = document.getElementById('studentSearch').value.toLowerCase();
+    const resultVal = document.getElementById('resultFilter').value;
+    let visibleCount = 0;
+
+    document.querySelectorAll('.student-row').forEach(row => {
+        const text = row.textContent.toLowerCase();
+        const resultData = (row.getAttribute('data-result') || '').toUpperCase();
+
+        let matchSearch = !q || text.includes(q);
+        let matchResult = true;
+        if (resultVal === 'PASS') matchResult = resultData === 'PASS';
+        else if (resultVal === 'COMP') matchResult = resultData.includes('COMP');
+        else if (resultVal === 'FAIL') matchResult = resultData.includes('FAIL') || resultData.includes('ESSENTIAL');
+
+        row.style.display = (matchSearch && matchResult) ? '' : 'none';
+        if (matchSearch && matchResult) visibleCount++;
+    });
+
+    // Show count for active table only
+    const isFullView = document.getElementById('toggleAllCols').checked;
+    const activeTable = isFullView ? 'fullTable' : 'compactTable';
+    let activeCount = 0;
+    document.getElementById(activeTable).querySelectorAll('tbody tr').forEach(row => {
+        if (row.style.display !== 'none') activeCount++;
+    });
+
+    document.getElementById('countText').textContent = activeCount + ' of ' + totalStudents + ' students';
+    renumberRows('compact');
+    renumberRows('full');
+}
+
+// ── Toggle all columns ──
+function toggleAllColumns() {
+    const on = document.getElementById('toggleAllCols').checked;
+    document.getElementById('compactTableWrap').style.display = on ? 'none' : '';
+    document.getElementById('fullTableWrap').style.display = on ? '' : 'none';
+    applyFilters();
+}
+
+// ── Student Detail Modal ──
+function getGradeClass(grade) {
+    const g = (grade || '').toUpperCase();
+    if (g === 'A1') return 'subj-grade-a1';
+    if (g === 'A2') return 'subj-grade-a2';
+    if (g === 'B1') return 'subj-grade-b1';
+    if (g === 'B2') return 'subj-grade-b2';
+    if (g === 'C1') return 'subj-grade-c1';
+    if (g === 'C2') return 'subj-grade-c2';
+    if (g === 'D1' || g === 'D2') return 'subj-grade-d';
+    if (g === 'E') return 'subj-grade-e';
+    return '';
+}
+
+function getBarClass(grade) {
+    const g = (grade || '').toUpperCase();
+    if (g === 'A1') return 'bar-a1';
+    if (g === 'A2') return 'bar-a2';
+    if (g === 'B1') return 'bar-b1';
+    if (g === 'B2') return 'bar-b2';
+    if (g === 'C1') return 'bar-c1';
+    if (g === 'C2') return 'bar-c2';
+    if (g === 'D1' || g === 'D2') return 'bar-d';
+    if (g === 'E') return 'bar-e';
+    return '';
+}
+
+function openStudentModal(idx) {
+    const s = studentsData[idx];
+    if (!s) return;
+
+    document.getElementById('modalName').textContent = s.name || '—';
+    document.getElementById('modalRoll').textContent = s.roll_no || '—';
+    document.getElementById('modalGender').textContent = s.gender === 'M' ? 'Boy' : 'Girl';
+
+    const total = s.total_marks || 0;
+    const pct = (total / 5).toFixed(2);
+    document.getElementById('modalPct').textContent = pct + '%';
+    document.getElementById('modalRank').textContent = rankMap[idx] + ' / ' + totalStudents;
+    document.getElementById('modalTotal').textContent = total;
+
+    // Dynamic Main Result Badge
+    const status = (s.result_status || 'UNKNOWN').toUpperCase();
+    let resultBadgeClass = 'modal-badge-comp'; 
+    let icon = 'bi-info-circle-fill';
+    if (status === 'PASS') {
+        resultBadgeClass = 'modal-badge-pass';
+        icon = 'bi-check-circle-fill';
+    } else if (status.includes('COMP')) {
+        resultBadgeClass = 'modal-badge-comp';
+        icon = 'bi-exclamation-triangle-fill';
+    } else if (status.includes('FAIL') || status.includes('ESSENTIAL') || status.includes('ABSENT') || status.includes('AB')) {
+        resultBadgeClass = 'modal-badge-fail';
+        icon = 'bi-x-circle-fill';
+    }
+    document.getElementById('modalResultBadge').innerHTML = `<span class="modal-badge ${resultBadgeClass}" style="margin-left: 0.5rem;"><i class="bi ${icon}"></i> ${status}</span>`;
+
+    // Subjects
+    const subjEl = document.getElementById('modalSubjects');
+    let subjHtml = '';
+    const subjects = s.subjects || [];
+    subjects.forEach(sub => {
+        const marks = parseInt(sub.marks) || 0;
+        const grade = sub.grade || '—';
+        const code = sub.subject_code || '—';
+        const pctWidth = Math.min(marks, 100);
+        const subjName = subjectNamesMap[code] || ('Subject-' + code);
+        subjHtml += `
+            <div class="modal-subject-item">
+                <span class="subj-name">${subjName} (${code})</span>
+                <span class="subj-grade ${getGradeClass(grade)}">${grade}</span>
+                <span class="subj-marks">${marks}</span>
+                <span class="subj-bar-wrap">
+                    <div class="subj-bar">
+                        <div class="subj-bar-fill ${getBarClass(grade)}" style="width:0%"></div>
+                    </div>
+                </span>
+            </div>`;
+    });
+    subjEl.innerHTML = subjHtml;
+
+    // Show modal
+    document.getElementById('studentModal').classList.add('active');
+    document.body.style.overflow = 'hidden';
+
+    // Animate bars
+    requestAnimationFrame(() => {
+        setTimeout(() => {
+            subjEl.querySelectorAll('.subj-bar-fill').forEach((bar, i) => {
+                const m = parseInt(subjects[i]?.marks) || 0;
+                bar.style.width = Math.min(m, 100) + '%';
+            });
+        }, 100);
+    });
+}
+
+function closeStudentModal() {
+    document.getElementById('studentModal').classList.remove('active');
+    document.body.style.overflow = '';
+}
+
+function closeModalOutside(event) {
+    if (event.target === document.getElementById('studentModal')) {
+        closeStudentModal();
+    }
+}
+
+// Close on Escape
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeStudentModal();
+});
+
+// Set original indices for sort reset
+document.addEventListener('DOMContentLoaded', () => {
+    ['compactTable', 'fullTable'].forEach(id => {
+        const rows = document.getElementById(id)?.querySelectorAll('tbody tr');
+        if (rows) rows.forEach((r, i) => r.setAttribute('data-orig-idx', i));
+    });
+});
+</script>
+{% endblock %}

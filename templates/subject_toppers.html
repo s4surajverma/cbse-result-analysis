@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Subject Toppers — {{ class_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-trophy me-2"></i>Subject Toppers — {{ class_label }}</h2>
+    <a href="/analysis/{{ class_level }}" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+</div>
+
+{% if no_data %}
+<div class="alert alert-warning"><i class="bi bi-info-circle me-2"></i>No result data loaded.</div>
+{% elif not toppers %}
+<div class="alert alert-info"><i class="bi bi-info-circle me-2"></i>No topper data available.</div>
+{% else %}
+
+<div class="card glass-card">
+    <div class="card-header"><h5 class="mb-0">Highest Marks in Each Subject</h5></div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm align-middle">
+                <thead><tr><th>#</th><th>Subject</th><th>Code</th><th>Student Name</th><th>Marks</th></tr></thead>
+                <tbody>
+                    {% for t in toppers %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><i class="bi bi-book me-1"></i>{{ t.subject_name }}</td>
+                        <td>{{ t.subject_code }}</td>
+                        <td>{{ t.student_name or '—' }}</td>
+
+                        <td><span class="badge bg-success fs-6">{{ t.marks|format_number }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}

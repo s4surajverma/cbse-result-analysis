@@ -1,0 +1,88 @@
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from database import Base
+
+
+class SchoolInfo(Base):
+    __tablename__ = "school_info"
+
+    id = Column(Integer, primary_key=True, default=1)
+    kv_name = Column(String(255), default="")
+    kv_address = Column(String(500), default="")
+    cbse_school_code = Column(String(50), default="")
+    affiliation_number = Column(String(50), default="")
+    region = Column(String(100), default="")
+    state = Column(String(100), default="")
+    sector = Column(String(100), default="")
+    principal_name = Column(String(255), default="")
+    exam_in_charge = Column(String(255), default="")
+    multiple_shifts = Column(String(10), default="")
+    exam_class_range = Column(String(50), default="")
+    session_name = Column(String(50), default="")
+
+
+class Student(Base):
+    __tablename__ = "students_master"
+
+    roll_no = Column(String(50), primary_key=True)
+    class_level = Column(String(20), nullable=False)
+    name = Column(String(255), default="")
+    gender = Column(String(10), default="")
+    section = Column(String(5), default="A")
+    shift = Column(Integer, default=1)
+    stream = Column(String(50), default="")
+
+
+class ResultData(Base):
+    __tablename__ = "result_data"
+
+    class_level = Column(String(20), primary_key=True)
+    data_json = Column(Text, nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class Teacher(Base):
+    __tablename__ = "teachers_master"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    emp_code = Column(String(50), unique=True, nullable=False)
+    name = Column(String(255), default="")
+    designation = Column(String(100), default="")
+    assigned_shift = Column(Integer, default=0)
+
+
+class SubjectTeacherMapping(Base):
+    __tablename__ = "subject_teacher_mapping"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    class_level = Column(String(20))
+    section = Column(String(5))
+    shift = Column(Integer)
+    subject_code = Column(String(10))
+    stream = Column(String(50), default="")
+    teacher_id = Column(Integer, ForeignKey("teachers_master.id"))
+
+    __table_args__ = (
+        UniqueConstraint("class_level", "section", "shift", "subject_code"),
+    )
+
+
+class UploadLog(Base):
+    __tablename__ = "upload_log"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    school_name = Column(String(255), nullable=False)
+    exam_year = Column(String(50), nullable=False)
+    class_level = Column(String(50), nullable=False)
+    uploaded_at = Column(DateTime, server_default=func.now())
+
+class ContactMessage(Base):
+    __tablename__ = "contact_messages"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=False)
+    phone = Column(String(50), nullable=True)
+    message = Column(Text, nullable=False)
+    submitted_at = Column(DateTime, server_default=func.now())

@@ -1,0 +1,215 @@
+"""
+CBSE Result Parser - Ported from parser/cbse_parser.py
+Parses CBSE gazette text files into structured student records.
+"""
+import re
+
+
+def parse_cbse_file_content(content: str):
+    """
+    Parses CBSE gazette text content based on strict positional and line-match rules.
+
+    Args:
+        content (str): Text content of the gazette file.
+
+    Returns:
+        tuple: (list[dict], dict) - (students, metadata)
+    """
+    students = []
+
+    meta_exam_year = None
+    meta_school_code = None
+    meta_school_name = None
+    current_school_code = None
+    current_school_name = None
+
+    exam_year_pattern = re.compile(r"EXAMINATION.*?-.*?(\d{4})", re.IGNORECASE)
+    school_line_pattern = re.compile(r"^SCHOOL.*?(\d+)\s+(.*)", re.IGNORECASE)
+
+    def _normalize_category(token: str):
+        cat = token.upper().replace(".", "").strip()
+        if cat in {"SC", "ST", "OBC"}:
+            return cat
+        if cat in {"GEN", "GN"}:
+            return "GN"
+        return None
+
+    lines = content.splitlines()
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        line = lines[i].strip()
+
+        if not meta_exam_year and "EXAMINATION" in line:
+            match = exam_year_pattern.search(line)
+            if match:
+                meta_exam_year = match.group(1)
+
+        if line.startswith("SCHOOL"):
+            match = school_line_pattern.match(line)
+            if match:
+                current_school_code = match.group(1)
+                current_school_name = match.group(2).strip()
+                if not meta_school_code:
+                    meta_school_code = current_school_code
+                    meta_school_name = current_school_name
+            i += 1
+            continue
+
+        tokens = line.split()
+        if not tokens:
+            i += 1
+            continue
+
+        if not (tokens[0].isdigit() and len(tokens[0]) >= 5):
+            i += 1
+            continue
+
+        roll_no = tokens[0]
+        cursor = 1
+        gender = ""
+        category = "GN"
+
+        if cursor < len(tokens) and tokens[cursor] in {"M", "F"}:
+            gender = tokens[cursor]
+            cursor += 1
+
+        if cursor < len(tokens):
+            norm_cat = _normalize_category(tokens[cursor])
+            if norm_cat:
+                category = norm_cat
+                cursor += 1
+
+        subj_start_idx = -1
+        for idx in range(cursor, len(tokens)):
+            token = tokens[idx]
+            if len(token) == 3 and token.isdigit():
+                subj_start_idx = idx
+                break
+
+        if subj_start_idx == -1:
+            i += 1
+            continue
+
+        name_tokens = tokens[cursor:subj_start_idx]
+        name = " ".join(name_tokens).strip()
+        if not name:
+            i += 1
+            continue
+
+        subject_codes = []
+        curr_idx = subj_start_idx
+        while curr_idx < len(tokens):
+            token = tokens[curr_idx]
+            if len(token) == 3 and token.isdigit():
+                subject_codes.append(token)
+                curr_idx += 1
+            else:
+                break
+
+        result_status_tokens = tokens[curr_idx:]
+        valid_statuses = {"PASS", "COMP", "FAIL", "ABSENT", "AB", "RT", "UFM"}
+        found_status = None
+
+        for k in range(len(result_status_tokens) - 1, -1, -1):
+            t = result_status_tokens[k].upper()
+            if t in valid_statuses:
+                found_status = t
+                break
+            if t == "REPEAT" and k > 0 and result_status_tokens[k - 1].upper() == "ESSENTIAL":
+                found_status = "ESSENTIAL REPEAT"
+                break
+
+        result_status = found_status if found_status else " ".join(result_status_tokens).strip()
+
+        j = i + 1
+        marks_line = None
+        while j < n:
+            next_line = lines[j].strip()
+            if next_line:
+                next_tokens = next_line.split()
+                if next_tokens and next_tokens[0].isdigit() and len(next_tokens[0]) >= 5:
+                    break
+                # If we hit a page header/footer, this student has no marks line
+                nl_up = next_line.upper()
+                if nl_up.startswith('DATE:-') or nl_up.startswith('PAGE:-') or next_line.startswith('*') or next_line.startswith('-'):
+                    break
+                marks_line = next_line
+                break
+            j += 1
+
+        student_subjects = []
+        # If marks line was successfully found and appears to have tokens
+        if marks_line:
+            m_tokens = marks_line.split()
+            k = 0
+            for idx in range(len(subject_codes)):
+                if k + 1 < len(m_tokens):
+                    student_subjects.append({
+                        "subject_code": subject_codes[idx],
+                        "marks": m_tokens[k],
+                        "grade": m_tokens[k + 1]
+                    })
+                    k += 2
+                else:
+                    student_subjects.append({
+                        "subject_code": subject_codes[idx],
+                        "marks": "",
+                        "grade": ""
+                    })
+        else:
+            # UFM or no marks line found, append blanks
+            for code in subject_codes:
+                student_subjects.append({
+                    "subject_code": code,
+                    "marks": "",
+                    "grade": ""
+                })
+
+        # Post-processing: If status is not explicitly printed as a known status,
+        # determine it from subject grades.
+        # UFM: all subjects blank — student denied results due to unfair means.
+        # For other unrecognized statuses, count E-grades:
+        #   Class X:  3+ failed subjects → ESSENTIAL REPEAT, 1-2 → COMP
+        #   Class XII: 3+ failed subjects → ESSENTIAL REPEAT, 1-2 → COMP
+        known_statuses = {"PASS", "COMP", "ABSENT", "AB", "ESSENTIAL REPEAT", "UFM"}
+        if result_status.upper() not in known_statuses:
+            all_blank = all(
+                str(sub.get('grade', '')).strip() == '' for sub in student_subjects
+            )
+            if all_blank and student_subjects:
+                result_status = "UFM"
+            else:
+                e_count = sum(
+                    1 for sub in student_subjects
+                    if str(sub.get('grade', '')).strip().upper() == 'E'
+                )
+                if e_count >= 3:
+                    result_status = "ESSENTIAL REPEAT"
+                elif e_count >= 1:
+                    result_status = "COMP"
+
+        student_record = {
+            "roll_no": roll_no,
+            "name": name,
+            "gender": gender,
+            "category": category,
+            "school_code": current_school_code,
+            "school_name": current_school_name,
+            "result_status": result_status,
+            "subjects": student_subjects,
+        }
+        students.append(student_record)
+
+        if marks_line:
+            i = j
+
+        i += 1
+
+    metadata = {
+        "exam_year": meta_exam_year,
+        "school_code": meta_school_code,
+        "school_name": meta_school_name,
+    }
+    return students, metadata

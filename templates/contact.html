@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Contact Us{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-8 col-md-10">
+            <div class="card shadow-lg border-0 rounded-4 overflow-hidden mb-5">
+                <div class="card-header bg-primary text-white py-4 px-4 px-md-5 border-0"
+                    style="background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);">
+                    <h2 class="mb-1 fw-bold d-flex align-items-center text-white" style="color: white !important;">
+                        <i class="bi bi-envelope-paper me-3 fs-3 text-white"></i> Contact Us
+                    </h2>
+                    <p class="mb-0 opacity-75">We'd love to hear your feedback, suggestions, or answer any queries you
+                        might have.</p>
+                </div>
+
+                <div class="card-body p-4 p-md-5">
+                    {% if success %}
+                    <div class="alert alert-success d-flex align-items-center rounded-3 mb-4 border-0 shadow-sm"
+                        role="alert">
+                        <i class="bi bi-check-circle-fill fs-4 me-3"></i>
+                        <div>
+                            <strong>Thank you for contacting us!</strong> Your message has been successfully submitted.
+                            We will get back to you soon.
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if error %}
+                    <div class="alert alert-danger d-flex align-items-center rounded-3 mb-4 border-0 shadow-sm"
+                        role="alert">
+                        <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+                        <div>
+                            <strong>Oops!</strong> {{ error }}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <form action="/contact" method="POST" class="needs-validation">
+                        <div class="row g-4">
+                            <div class="col-md-6">
+                                <label for="name" class="form-label fw-semibold text-secondary">Full Name <span
+                                        class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0"><i
+                                            class="bi bi-person text-secondary"></i></span>
+                                    <input type="text" class="form-control bg-light border-start-0 ps-0 form-control-lg"
+                                        id="name" name="name" required placeholder="e.g. Suraj Verma">
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="email" class="form-label fw-semibold text-secondary">Email Address <span
+                                        class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0"><i
+                                            class="bi bi-envelope text-secondary"></i></span>
+                                    <input type="email"
+                                        class="form-control bg-light border-start-0 ps-0 form-control-lg" id="email"
+                                        name="email" required placeholder="email@example.com">
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="phone" class="form-label fw-semibold text-secondary">Phone Number <span
+                                        class="text-muted fw-normal fs-sm">(Optional)</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0"><i
+                                            class="bi bi-telephone text-secondary"></i></span>
+                                    <input type="text" class="form-control bg-light border-start-0 ps-0 form-control-lg"
+                                        id="phone" name="phone" placeholder="+91 xxxxx xxxxx">
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="message" class="form-label fw-semibold text-secondary">Feedback or Query
+                                    <span class="text-danger">*</span></label>
+                                <textarea class="form-control bg-light p-3 form-control-lg" id="message" name="message"
+                                    rows="5" required
+                                    placeholder="How can we help you or what feedback do you have?"></textarea>
+                            </div>
+
+                            <div class="col-12 pt-3">
+                                <button type="submit"
+                                    class="btn btn-primary btn-lg w-100 rounded-pill fw-bold shadow-sm py-3"
+                                    style="background: linear-gradient(to right, #4f46e5, #3b82f6); border: none;">
+                                    <i class="bi bi-send me-2"></i> Submit Message
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

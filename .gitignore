@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local Databases
+*.db
+*.sqlite3
+cbse_analyser.db
+
+# Virtual Environments
+venv/
+env/
+.env
+
+# Migration and local scripts
+migrate_db.py
+Run_WebApp.bat
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

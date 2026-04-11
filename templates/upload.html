@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Upload Data — KVS CBSE Result Analyser{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in-up">
+    <h1><i class="bi bi-cloud-arrow-up me-2" style="color:var(--accent)"></i>Upload Data</h1>
+    <p class="subtitle">Upload CBSE gazette result files or student master Excel sheets</p>
+</div>
+
+<!-- Alerts Container -->
+<div id="alertContainer"></div>
+
+<div class="row g-4 justify-content-center">
+    <!-- Result Upload -->
+    <div class="col-lg-8 fade-in-up">
+        <div class="glass-card-static h-100">
+            <form id="resultForm" method="POST" action="/api/upload/result" enctype="multipart/form-data" onsubmit="event.preventDefault(); handleFormSubmit(); return false;">
+                <div class="upload-zone mb-3 d-block" id="resultDropZone" style="cursor: pointer;" onclick="document.getElementById('resultFile').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="event.preventDefault(); this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); document.getElementById('resultFile').files = event.dataTransfer.files; handleFileSelect(document.getElementById('resultFile'));">
+                    <input type="file" name="file" id="resultFile" accept=".txt,text/plain" class="visually-hidden" onchange="handleFileSelect(this)" onclick="event.stopPropagation()">
+                    <div class="upload-icon"><i class="bi bi-file-earmark-arrow-up"></i></div>
+                    <div class="upload-text" id="resultFileName">Click or drag & drop your .txt file here</div>
+                    <div class="upload-hint">CBSE gazette text file only</div>
+                </div>
+                <button type="submit" class="btn btn-primary-custom w-100" id="resultBtn">
+                    <i class="bi bi-upload me-1"></i>Upload & Parse
+                </button>
+            </form>
+        </div>
+    </div>
+
+</div>
+
+<!-- Data Management -->
+{% if has_x or has_xii %}
+<div class="glass-card-static mt-4 fade-in-up">
+    <h5 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-trash3 me-2" style="color:var(--danger)"></i>Data Management</h5>
+    <div class="d-flex flex-wrap gap-2">
+        {% if has_x %}
+        <button class="btn btn-danger-custom" onclick="deleteData('results','CLASS_X')"><i class="bi bi-x-lg me-1"></i>Delete Class X Results</button>
+        {% endif %}
+        {% if has_xii %}
+        <button class="btn btn-danger-custom" onclick="deleteData('results','CLASS_XII')"><i class="bi bi-x-lg me-1"></i>Delete Class XII Results</button>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function handleFileSelect(input) {
+    const label = document.getElementById('resultFileName');
+    if (input.files && input.files.length > 0) {
+        label.innerHTML = `<strong class="text-success"><i class="bi bi-check-circle-fill me-1"></i>${input.files[0].name}</strong>`;
+    }
+}
+
+function showAlert(msg, isError) {
+    const c = document.getElementById('alertContainer');
+    if (!c) return;
+    c.innerHTML = `<div class="alert-custom ${isError ? 'alert-error' : ''} mb-3"><i class="bi bi-${isError ? 'exclamation-triangle' : 'check-circle'} me-2"></i>${msg}</div>`;
+    setTimeout(() => c.innerHTML = '', 6000);
+}
+
+async function parseJsonSafe(response) {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return null;
+    try { return await response.json(); }
+    catch (_) { return null; }
+}
+
+function buildErrorMessage(data, fallback) {
+    if (!data) return fallback;
+    if (typeof data.error === 'string' && data.error.trim()) return data.error;
+    if (Array.isArray(data.detail) && data.detail.length) {
+        return data.detail.map(d => d.msg || JSON.stringify(d)).join('; ');
+    }
+    if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+    return fallback;
+}
+
+// Upload handlers
+async function handleFormSubmit() {
+    const resultFileInput = document.getElementById('resultFile');
+    if (!resultFileInput || !resultFileInput.files || !resultFileInput.files.length) {
+        showAlert('Please choose a .txt gazette file before uploading.', true);
+        return false;
+    }
+    const selectedName = resultFileInput.files[0].name || '';
+    if (!selectedName.toLowerCase().endsWith('.txt')) {
+        showAlert('Only .txt files are allowed for CBSE result upload.', true);
+        return false;
+    }
+    const btn = document.getElementById('resultBtn');
+    if (btn) {
+        btn.disabled = true; 
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Parsing...';
+    }
+    
+    const formElement = document.getElementById('resultForm');
+    const fd = new FormData(formElement);
+    try {
+        const res = await fetch('/api/upload/result', { method: 'POST', body: fd });
+        const data = await parseJsonSafe(res);
+        if (res.ok && data && data.success) {
+            showAlert(data.message, false);
+            setTimeout(() => window.location.reload(), 1500);
+        } else {
+            showAlert(buildErrorMessage(data, `Upload failed (HTTP ${res.status})`), true);
+        }
+    } catch(err) {
+        showAlert('Network error while uploading result file.', true);
+    }
+    
+    if (btn) {
+        btn.disabled = false; 
+        btn.innerHTML = '<i class="bi bi-upload me-1"></i>Upload & Parse';
+    }
+    return false;
+}
+
+async function deleteData(type, cls) {
+    if (!confirm(`Delete all ${type} data for ${cls.replace('_',' ')}?`)) return;
+    try {
+        const res = await fetch(`/api/delete/${type}/${cls}`, { method: 'POST' });
+        const data = await res.json();
+        if (data && data.success) {
+            showAlert(`${type} for ${cls.replace('_',' ')} deleted.`, false);
+            setTimeout(() => window.location.reload(), 1500);
+        } else showAlert('Delete failed', true);
+    } catch(err) { showAlert('Network error', true); }
+}
+</script>
+{% endblock %}

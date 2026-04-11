@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Failure Analysis — {{ class_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-exclamation-triangle me-2"></i>Failure Analysis — {{ class_label }}</h2>
+    <a href="/analysis/{{ class_level }}" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+</div>
+
+{% if no_data %}
+<div class="alert alert-warning"><i class="bi bi-info-circle me-2"></i>No result data loaded.</div>
+{% elif not failures %}
+<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>No failures found — all students passed!</div>
+{% else %}
+
+<div class="card glass-card">
+    <div class="card-header d-flex justify-content-between">
+        <h5 class="mb-0">Students with COMP / FAIL / Essential Repeat</h5>
+        <span class="badge bg-danger">{{ failures | length }} students</span>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm align-middle" id="failureTable">
+                <thead>
+                    <tr><th>#</th><th>Roll No</th><th>Name</th><th>Gender</th><th>Status</th><th>Failed Subjects</th></tr>
+                </thead>
+                <tbody>
+                    {% for f in failures %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td>{{ f.roll_no }}</td>
+                        <td>{{ f.name or '—' }}</td>
+
+                        <td>{{ f.gender or '—' }}</td>
+                        <td><span class="badge bg-{% if 'COMP' in f.result_status %}warning text-dark{% else %}danger{% endif %}">{{ f.result_status }}</span></td>
+                        <td class="small">{{ f.failed_subjects or '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — KVS CBSE Result Analyser{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="page-header fade-in-up">
+    <h1><i class="bi bi-grid-1x2 me-2" style="color:var(--primary-light)"></i>Dashboard</h1>
+    <p class="subtitle">
+        Overview of your school data and result analysis status
+    </p>
+</div>
+
+
+<!-- Quick Stats -->
+<div class="row justify-content-center g-3 mb-4">
+    <div class="col-6 col-md-6 fade-in-up">
+        <div class="glass-card stat-card">
+            <div class="stat-icon {% if has_x %}green{% else %}orange{% endif %}">
+                <i class="bi bi-{% if has_x %}check-circle-fill{% else %}exclamation-circle{% endif %}"></i>
+            </div>
+            <div class="stat-value" style="font-size:1.1rem">{% if has_x %}Loaded{% else %}Pending{% endif %}</div>
+            <div class="stat-label">Class X Data</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-6 fade-in-up">
+        <div class="glass-card stat-card">
+            <div class="stat-icon {% if has_xii %}green{% else %}orange{% endif %}">
+                <i class="bi bi-{% if has_xii %}check-circle-fill{% else %}exclamation-circle{% endif %}"></i>
+            </div>
+            <div class="stat-value" style="font-size:1.1rem">{% if has_xii %}Loaded{% else %}Pending{% endif %}</div>
+            <div class="stat-label">Class XII Data</div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row g-3">
+    <div class="col-md-4 fade-in-up">
+        <div class="glass-card h-100 text-center" style="cursor:pointer" onclick="location.href='/upload'">
+            <div class="stat-icon purple mx-auto mb-3"><i class="bi bi-cloud-arrow-up-fill"></i></div>
+            <h6 style="font-weight:600">Upload Results</h6>
+            <p style="color:var(--text-muted);font-size:0.82rem">Upload CBSE gazette files or student master Excel sheets</p>
+        </div>
+    </div>
+    {% if has_x %}
+    <div class="col-md-4 fade-in-up">
+        <div class="glass-card h-100 text-center" style="cursor:pointer" onclick="location.href='/analysis/CLASS_X'">
+            <div class="stat-icon green mx-auto mb-3"><i class="bi bi-bar-chart-line-fill"></i></div>
+            <h6 style="font-weight:600">Class X Analysis</h6>
+            <p style="color:var(--text-muted);font-size:0.82rem">View PI, grades, toppers & gender breakdown</p>
+        </div>
+    </div>
+    {% endif %}
+    {% if has_xii %}
+    <div class="col-md-4 fade-in-up">
+        <div class="glass-card h-100 text-center" style="cursor:pointer" onclick="location.href='/analysis/CLASS_XII'">
+            <div class="stat-icon teal mx-auto mb-3"><i class="bi bi-bar-chart-line-fill"></i></div>
+            <h6 style="font-weight:600">Class XII Analysis</h6>
+            <p style="color:var(--text-muted);font-size:0.82rem">View PI, grades, toppers & stream breakdown</p>
+        </div>
+    </div>
+    {% endif %}
+    {% if not has_x and not has_xii %}
+    <div class="col-md-8 fade-in-up">
+        <div class="glass-card h-100 text-center empty-state" style="padding:2rem">
+            <div class="empty-icon"><i class="bi bi-inbox"></i></div>
+            <h5>No Results Loaded</h5>
+            <p>Upload CBSE gazette text files from the Upload page to start analyzing.</p>
+            <a href="/upload" class="btn btn-primary-custom mt-2"><i class="bi bi-cloud-arrow-up me-1"></i>Go to Upload</a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

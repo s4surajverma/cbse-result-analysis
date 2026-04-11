@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Export Analysis Reports - KVS CBSE Result Analyser{% endblock %}
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col">
+        <h2 class="h3 mb-0 text-gray-800">
+            <i class="bi bi-file-earmark-excel text-success me-2"></i>Export Analysis Reports
+        </h2>
+        <p class="text-muted mb-0">Download professional Excel workbooks with all generated statistics.</p>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Class X -->
+    <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 border-start border-success border-4 export-card" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X')">
+            <div class="card-body">
+                <div class="d-flex w-100 justify-content-between align-items-center mb-2">
+                    <h5 class="card-title text-dark fw-bold mb-0">Class X Result</h5>
+                    <i class="bi bi-cloud-arrow-down fs-4 text-success"></i>
+                </div>
+                <p class="card-text text-muted small mb-3">Export detailed AISSE Analysis</p>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-success w-50" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X'); event.stopPropagation();">
+                        <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger w-50" onclick="window.open('/report/CLASS_X', '_blank'); event.stopPropagation();" {{ 'disabled' if not has_x else '' }}>
+                        <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Class XII -->
+    <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 border-start border-success border-4 export-card" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII')">
+            <div class="card-body">
+                <div class="d-flex w-100 justify-content-between align-items-center mb-2">
+                    <h5 class="card-title text-dark fw-bold mb-0">Class XII Result</h5>
+                    <i class="bi bi-cloud-arrow-down fs-4 text-success"></i>
+                </div>
+                <p class="card-text text-muted small mb-3">Export detailed AISSCE Analysis</p>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-success w-50" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII'); event.stopPropagation();">
+                        <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger w-50" onclick="window.open('/report/CLASS_XII', '_blank'); event.stopPropagation();" {{ 'disabled' if not has_xii else '' }}>
+                        <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Combined -->
+    <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 border-start border-success border-4 export-card" onclick="handleExport('/api/export_combined', {{ 'true' if (has_x or has_xii) else 'false' }}, 'any classes')">
+            <div class="card-body">
+                <div class="d-flex w-100 justify-content-between align-items-center mb-2">
+                    <h5 class="card-title text-dark fw-bold mb-0">Combined Report</h5>
+                    <i class="bi bi-cloud-arrow-down fs-4 text-success"></i>
+                </div>
+                <p class="card-text text-muted small">Export both classes (if available)</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.export-card {
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+}
+.export-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 .5rem 1rem rgba(0,0,0,.15)!important;
+    background-color: #f8fcf9;
+}
+</style>
+
+<script>
+function handleExport(url, hasData, className) {
+    if (hasData) {
+        window.location.href = url;
+    } else {
+        alert("No CBSE Result data is loaded for " + className + "!\n\nPlease upload the CBSE result text file in the Upload section before exporting the analysis.");
+    }
+}
+</script>
+{% endblock %}

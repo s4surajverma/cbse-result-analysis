@@ -1,0 +1,1370 @@
+import pandas as pd
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, numbers
+from openpyxl.utils import get_column_letter, column_index_from_string, range_boundaries
+
+from core.subject_master import get_subject_name, detect_class_level
+import datetime
+import os
+
+
+
+
+# ─── Shared Style Constants ──────────────────────────────────────────────
+
+# Color palette
+NAVY       = "1F3864"   # Dark navy for title backgrounds
+DARK_BLUE  = "2E75B6"   # Primary header
+MID_BLUE   = "5B9BD5"   # Sub-header
+LIGHT_BLUE = "D6E4F0"   # Banding light
+PALE_BLUE  = "EDF2F9"   # Alternate banding
+WHITE      = "FFFFFF"
+BLACK      = "000000"
+GREY_BG    = "F2F2F2"   # Alternate row fill
+
+# Fonts
+TITLE_FONT      = Font(size=13, bold=True, color=WHITE, name="Calibri")
+SUB_TITLE_FONT  = Font(size=11, bold=True, color=NAVY, name="Calibri")
+HEADER_FONT     = Font(size=10, bold=True, color=WHITE, name="Calibri")
+SUB_HEADER_FONT = Font(size=9, bold=True, color=BLACK, name="Calibri")
+DATA_FONT       = Font(size=10, color=BLACK, name="Calibri")
+DATA_BOLD_FONT  = Font(size=10, bold=True, color=BLACK, name="Calibri")
+LINK_FONT       = Font(size=10, color="0563C1", underline="single", name="Calibri")
+
+# Fills
+TITLE_FILL      = PatternFill(start_color=NAVY, end_color=NAVY, fill_type="solid")
+HEADER_FILL     = PatternFill(start_color=DARK_BLUE, end_color=DARK_BLUE, fill_type="solid")
+SUB_HEADER_FILL = PatternFill(start_color=LIGHT_BLUE, end_color=LIGHT_BLUE, fill_type="solid")
+ALT_ROW_FILL    = PatternFill(start_color=PALE_BLUE, end_color=PALE_BLUE, fill_type="solid")
+NO_FILL         = PatternFill(fill_type=None)
+MAIN_ROW_FILL   = PatternFill(start_color="E2EFDA", end_color="E2EFDA", fill_type="solid") # Light green for Total/main rows
+
+
+
+# Alignment
+CENTER     = Alignment(horizontal="center", vertical="center", wrap_text=True)
+LEFT_ALIGN = Alignment(horizontal="left", vertical="center", wrap_text=True)
+RIGHT_ALIGN = Alignment(horizontal="right", vertical="center")
+
+# Borders
+THIN_SIDE   = Side(style="thin", color=BLACK)
+MEDIUM_SIDE = Side(style="medium", color=BLACK)
+THIN_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN_SIDE)
+HEADER_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN_SIDE)
+
+
+# ─── Utility Helpers ─────────────────────────────────────────────────────
+
+def _auto_fit_columns(ws, min_width=8, max_width=45, padding=3):
+    """Auto-fit all columns based on content length."""
+    for col in ws.columns:
+        col_letter = get_column_letter(col[0].column)
+        max_len = 0
+        for cell in col:
+            if cell.value is not None:
+                # For merged cells, check if cell is in merged range
+                val_str = str(cell.value)
+                # Handle multi-line by taking longest line
+                lines = val_str.split('\n')
+                max_line = max(len(l) for l in lines) if lines else 0
+                max_len = max(max_len, max_line)
+        width = min(max(max_len + padding, min_width), max_width)
+        ws.column_dimensions[col_letter].width = width
+
+def _apply_number_format(cell, value):
+    """
+    Applies number format based on value type.
+    - Integer/Whole number -> '0'
+    - Decimal -> '0.00'
+    """
+    try:
+        val_float = float(value)
+        if val_float.is_integer():
+            cell.number_format = '0'
+        else:
+            cell.number_format = '0.00'
+    except (ValueError, TypeError):
+        pass # Keep default or existing format
+
+
+def _style_data_rows(ws, start_row, end_row, start_col, end_col, bold_first_col=True):
+    """Apply consistent data row styling with borders and alternate banding."""
+    for row_idx in range(start_row, end_row + 1):
+        is_alt = (row_idx - start_row) % 2 == 1
+        for col_idx in range(start_col, end_col + 1):
+            cell = ws.cell(row=row_idx, column=col_idx)
+            cell.border = THIN_BORDER
+            cell.font = DATA_FONT
+            cell.alignment = CENTER if col_idx > 1 else LEFT_ALIGN
+            if is_alt:
+                cell.fill = ALT_ROW_FILL
+        # Bold the first column (row labels)
+        if bold_first_col:
+            ws.cell(row=row_idx, column=start_col).font = DATA_BOLD_FONT
+
+
+
+
+
+def style_range_border(ws, start_row, start_col, end_row, end_col_idx, border=THIN_BORDER):
+    """
+    Applies border to a range of cells (important for merged cells).
+    start_col, end_col_idx can be letters or integers.
+    """
+    # Convert letters to 1-based index if needed
+    if isinstance(start_col, str): start_col = column_index_from_string(start_col)
+    if isinstance(end_col_idx, str): end_col_idx = column_index_from_string(end_col_idx)
+    
+    for r in range(start_row, end_row + 1):
+        for c in range(start_col, end_col_idx + 1):
+            ws.cell(row=r, column=c).border = border
+
+def _write_title_row(ws, title, last_col, row=1):
+    """Write a full-width title row with navy background."""
+    ws.merge_cells(f'A{row}:{last_col}{row}')
+    cell = ws[f'A{row}']
+    cell.value = title
+    cell.font = TITLE_FONT
+    cell.fill = TITLE_FILL
+    cell.alignment = CENTER
+    # Apply border to entire merged range
+    style_range_border(ws, row, 'A', row, last_col, THIN_BORDER)
+    ws.row_dimensions[row].height = 30
+
+def _write_subtitle_row(ws, class_label, last_col, row=2, exam_year="", school_name=""):
+
+    """
+    Writes the standard subtitle row: "Class | Year Session"
+    """
+    ws.merge_cells(f'A{row}:{last_col}{row}')
+    cell = ws[f'A{row}']
+    
+    session = str(exam_year).replace(" ", "") if exam_year else ""
+    session_text = f" | Year {session}" if session else ""
+    
+    cell.value = f"{class_label}{session_text}"
+    
+    cell.font = SUB_TITLE_FONT
+    cell.alignment = CENTER
+    cell.fill = PatternFill(start_color="F2F2F2", end_color="F2F2F2", fill_type="solid")
+    
+    # Apply border
+    style_range_border(ws, row, 'A', row, last_col, THIN_BORDER)
+    
+    ws.row_dimensions[row].height = 22
+
+
+# ─── Student DataFrame Creator ───────────────────────────────────────────
+
+def _create_formatted_student_df(students, main_class):
+    """
+    Creates a DataFrame using Reference Slot Layout (Subject 1, Subject 2...).
+    Matches GUI 'Student Performance List'.
+    """
+    if not students:
+        return pd.DataFrame()
+
+    # 1. Determine Max Subjects to set number of slots
+    max_subs = 0
+    for s in students:
+        cnt = len(s.get('subjects', []))
+        if cnt > max_subs: max_subs = cnt
+    
+    # Ensure at least 5 slots (standard) or 6
+    if max_subs < 5: max_subs = 5
+    
+    rows = []
+    
+    for student in students:
+        row = {
+            'Roll No': student.get('roll_no'),
+            'Name': student.get('name'),
+            'Gender': student.get('gender'),
+            'Status': student.get('result_status')
+        }
+        if "XII" in str(main_class):
+             row['Stream'] = student.get('stream', '')
+        
+        # Get subjects and sort by code
+        subjects = student.get('subjects', [])
+        # Sort by subject code to ensure consistent ordering across slots
+        subjects.sort(key=lambda x: str(x.get('subject_code', '999')))
+        
+        # Fill Slots
+        for i in range(max_subs):
+            # 1-based index for display
+            idx = i + 1
+            col_sub = f"Subject {idx}" # Header will be this
+            col_mrk = f"Marks_{idx}"    # Will rename to Marks
+            col_grd = f"Grade_{idx}"    # Will rename to Grade
+            
+            if i < len(subjects):
+                sub = subjects[i]
+                code = sub.get('subject_code')
+                name = get_subject_name(main_class, code)
+                # Value is "Name (Code)"
+                row[col_sub] = f"{name} ({code})"
+                row[col_mrk] = sub.get('marks')
+                row[col_grd] = sub.get('grade')
+            else:
+                row[col_sub] = ""
+                row[col_mrk] = ""
+                row[col_grd] = ""
+        
+        # Percentage Logic: Store as float (0.00 - 1.00) for Excel formatting
+        # If missing, calculate heuristic (Total / 500)
+        total = student.get('total_marks', 0)
+        pct = student.get('percentage', 0)
+        
+        # If pct is 0 or missing but we have total, calculate it
+        if (not pct or pct == 0) and total > 0:
+            # Assuming 5 main subjects * 100 = 500 total
+            # This is standard for Class X/XII results usually
+            pct = (total / 500) * 100
+            
+        # Store as decimal for Excel (e.g. 95% -> 0.95)
+        # Note: If pct is e.g. 95.2, we want 0.952
+        if pct > 1.0: 
+            row['Percentage'] = pct / 100.0
+        else:
+            row['Percentage'] = pct
+            
+        row['Total Marks'] = total
+        rows.append(row)
+        
+    # Define Column Order
+    base_cols = ['Roll No', 'Name', 'Gender', 'Status']
+    if "XII" in str(main_class):
+        base_cols.insert(2, 'Stream') # Insert Stream after Name
+        
+    dyn_cols = []
+    for i in range(max_subs):
+        idx = i + 1
+        dyn_cols.extend([f"Subject {idx}", f"Marks_{idx}", f"Grade_{idx}"])
+        
+    end_cols = ['Total Marks', 'Percentage']
+    
+    final_cols = base_cols + dyn_cols + end_cols
+    df = pd.DataFrame(rows)
+    
+    # Ensure all cols exist
+    for c in final_cols:
+        if c not in df.columns: df[c] = ""
+        
+    return df[final_cols]
+
+
+def _create_a1_df(students, main_class=None, num_slots=6):
+    """
+    Creates a formatted DataFrame for A1 students with fixed subject slots.
+    Structure: Roll No, Name, Section, Stream, Gender, Tot Sub, 
+               Sub1, Gr1, Mrk1 ... SubN, GrN, MrkN, Total, %
+    """
+    if not students:
+        return pd.DataFrame()
+        
+    rows = []
+    for s in students:
+        subjects = s.get('subjects', [])
+        
+        # Split A1 vs non-A1
+        a1_subs = [sub for sub in subjects if sub.get('grade') == 'A1']
+        non_a1 = [sub for sub in subjects if sub.get('grade') != 'A1']
+        
+        # Build slots
+        slots = [None] * num_slots
+        for i in range(min(num_slots - 1, len(a1_subs))):
+            slots[i] = a1_subs[i]
+            
+        # Logic for last slot depends on num_slots:
+        # If 6 slots (All Subjects), we might show non-A1 in last slot
+        # If 5 slots (Main/Best 5), we expect strict A1s, so just fill up
+        
+        if num_slots == 6:
+            if non_a1:
+                slots[5] = non_a1[0]
+            elif len(a1_subs) > 5:
+                slots[5] = a1_subs[5]
+        else:
+            # strictly fill from a1_subs
+            if len(a1_subs) >= num_slots:
+                slots[num_slots-1] = a1_subs[num_slots-1]
+            
+        row = {
+            "Roll No": s.get('roll_no'),
+            "Name": s.get('name'),
+            "Section": s.get('section'),
+            "Stream": s.get('stream'),
+            "Gender": s.get('gender'),
+            "Tot Sub": s.get('total_subjects')
+        }
+        
+        for i, slot in enumerate(slots, 1):
+            # Align with Slot Layout: Subject i, Marks_i, Grade_i
+            # Keys must match the cols generation below
+            p = f"_{i}"
+            col_sub = f"Subject {i}"
+            col_mrk = f"Marks_{i}"
+            col_grd = f"Grade_{i}"
+            
+            if slot:
+                row[col_sub] = slot.get('name', '')
+                row[col_grd] = slot.get('grade', '')
+                row[col_mrk] = slot.get('marks', '')
+            else:
+                row[col_sub] = ""
+                row[col_grd] = ""
+                row[col_mrk] = ""
+                
+        row["Total"] = s.get('total_marks')
+        
+        # Percentage Logic: Store as float
+        pct = s.get('percentage', 0)
+        if pct > 1.0:
+            row["%"] = pct / 100.0
+        else:
+            row["%"] = pct
+        rows.append(row)
+        
+    cols = ["Roll No", "Name", "Section", "Stream", "Gender", "Tot Sub"]
+    
+    # Remove Stream for Class X
+    if main_class and "X" in main_class and "XII" not in main_class:
+        if "Stream" in cols: cols.remove("Stream")
+        
+    for i in range(1, num_slots + 1):
+        # Order: Subject, Marks, Grade (to match _style_detail_sheet detection)
+        cols.extend([f"Subject {i}", f"Marks_{i}", f"Grade_{i}"])
+    cols.extend(["Total", "%"])
+    
+    df = pd.DataFrame(rows)
+    # Ensure all cols exist
+    for c in cols:
+        if c not in df.columns: df[c] = ""
+        
+    return df[cols]
+
+
+# ─── Style Student / Topper Detail Sheets ────────────────────────────────
+
+def _style_detail_sheet(ws, title, num_cols, class_label, exam_year="", school_name=""):
+
+    """
+    Apply professional styling with 2-Tier Header for Subject Slots.
+    Row 1: Main Title
+    Row 2: Subtitle (Class | Year)
+    Row 3: Spacer
+    Row 4: Super Headers (Subject 1, Subject 2...)
+    Row 5: Sub Headers (Subject | Marks | Grade)
+    """
+    last_col = get_column_letter(num_cols)
+    
+    # 1. Insert Title Row (Row 1)
+    ws.insert_rows(1)
+    _write_title_row(ws, title, last_col, row=1)
+    
+    # 2. Insert Subtitle Row (Row 2)
+    ws.insert_rows(2)
+    _write_subtitle_row(ws, class_label, last_col, row=2, exam_year=exam_year)
+    
+    # 3. Insert Spacer Row (Row 3)
+    ws.insert_rows(3)
+    ws.row_dimensions[3].height = 6
+    
+    # 4. Super-Header Row is now Row 4
+    # Original headers are now at Row 5
+    ws.insert_rows(4)
+    
+    # Process Headers
+    current_col = 1
+    
+    # Define style for Header Rows
+    def style_header_cell(cell, fill=HEADER_FILL, font=HEADER_FONT):
+        cell.fill = fill
+        cell.font = font
+        cell.alignment = CENTER
+        cell.border = HEADER_BORDER
+
+    while current_col <= num_cols:
+        # Get the original header from Row 5
+        h_cell = ws.cell(row=5, column=current_col)
+        h_val = str(h_cell.value) if h_cell.value else ""
+        
+        # Check if this identifies a Subject Group (e.g. "Subject 1")
+        is_subject_slot = False
+        if h_val.startswith("Subject ") and h_val.split(" ")[-1].isdigit():
+            # Check next 2 cols
+            if current_col + 2 <= num_cols:
+                 next_1 = str(ws.cell(row=5, column=current_col+1).value)
+                 next_2 = str(ws.cell(row=5, column=current_col+2).value)
+                 if "Marks" in next_1 and "Grade" in next_2:
+                     is_subject_slot = True
+        
+        if is_subject_slot:
+            # === MERGE GROUP ===
+            # Row 4 (Super Header): Merge 3 cols
+            ws.merge_cells(start_row=4, start_column=current_col, end_row=4, end_column=current_col+2)
+            
+            # Apply Style
+            super_cell = ws.cell(row=4, column=current_col)
+            super_cell.value = h_val
+            style_header_cell(super_cell)
+            
+             # Border for Merged Range
+            style_range_border(ws, 4, current_col, 4, current_col + 2, HEADER_BORDER)
+
+            # Row 5 (Sub Headers): Rename
+            sub1 = ws.cell(row=5, column=current_col)
+            sub1.value = "Subject"
+            style_header_cell(sub1, fill=SUB_HEADER_FILL, font=SUB_HEADER_FONT)
+            
+            sub2 = ws.cell(row=5, column=current_col+1)
+            sub2.value = "Marks"
+            style_header_cell(sub2, fill=SUB_HEADER_FILL, font=SUB_HEADER_FONT)
+            
+            sub3 = ws.cell(row=5, column=current_col+2)
+            sub3.value = "Grade"
+            style_header_cell(sub3, fill=SUB_HEADER_FILL, font=SUB_HEADER_FONT)
+            
+            current_col += 3
+            
+        else:
+            # === SINGLE COLUMN ===
+            # Merge Row 4 and Row 5 Vertically
+            ws.merge_cells(start_row=4, start_column=current_col, end_row=5, end_column=current_col)
+            
+            # Apply formatting
+            c1 = ws.cell(row=4, column=current_col)
+            c1.value = h_val
+            style_header_cell(c1)
+            
+            c2 = ws.cell(row=5, column=current_col)
+            style_header_cell(c2)
+            
+            # Border for Vertically Merged
+            style_range_border(ws, 4, current_col, 5, current_col, HEADER_BORDER)
+            
+            current_col += 1
+
+    # Style Data Rows (Start at Row 6)
+    data_start_row = 6
+    ws.freeze_panes = "A6"
+         
+    max_row = ws.max_row
+    
+    if max_row >= data_start_row:
+        _style_data_rows(ws, data_start_row, max_row, 1, num_cols, bold_first_col=False)
+        
+        # Format Percentage
+        pct_col_idx = None
+        for col in range(1, num_cols + 1):
+             val_r5 = str(ws.cell(row=5, column=col).value) 
+             val_r4 = str(ws.cell(row=4, column=col).value)
+             
+             if "Percentage" in val_r5 or val_r5 == "%" or "Percentage" in val_r4 or val_r4 == "%":
+                 pct_col_idx = col
+                 break
+                 
+        if pct_col_idx:
+            for r in range(data_start_row, max_row + 1):
+                cell = ws.cell(row=r, column=pct_col_idx)
+                # Check value to decide format
+                # Note: Percentage here is 0-1 scale usually, formatted as %.
+                # If we want 100% vs 95.50%, standard Excel '0.00%' always shows 2 decimals.
+                # To match "conditional", we need '0%' vs '0.00%'.
+                
+                try:
+                    val = cell.value
+                    if val is not None:
+                         # It is likely a float like 0.955
+                         # If we multiply by 100, is it integer?
+                         v_100 = float(val) * 100
+                         # Floating point tolerance
+                         if abs(v_100 - round(v_100)) < 1e-9:
+                             cell.number_format = '0%'
+                         else:
+                             cell.number_format = '0.00%'
+                    else:
+                         cell.number_format = '0.00%'
+                except:
+                     cell.number_format = '0.00%'
+
+    # Freeze header removed (handled above)
+
+    
+    # Auto-fit (might need tweak for double header)
+    _auto_fit_columns(ws, min_width=6, max_width=40)
+    
+    # Adjust widths for standard cols
+    ws.column_dimensions['B'].width = 25 # Name
+    # Adjust Subject/Mark/Grade widths
+    # But checking col headers is tricky after merge.
+    # Just generic width set:
+    # Subject columns start at 5, then every 3 cols (5, 8, 11...)
+    # Trust auto-fit or specific override
+
+
+# ─── Summary Sheet Creator (School, Stream) ──────────────────────────────
+
+# ─── Summary Sheet Creator (School, Stream) ──────────────────────────────
+
+def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, class_label, exam_year="", school_name=""):
+
+    """
+    Creates a professional formatted summary sheet.
+    rows_data: List of dicts with keys: label, appeared, passed, comp, fail,
+               pass_percentage, average_pi, buckets, grades
+    class_label: e.g. "Class X" or "Combined"
+    """
+    ws = workbook.create_sheet(sheet_name)
+    
+    # Last column is now W (23 cols: A=label, B=Regd, C=Abst, D=App, E=Pass, F=Comp, G=E.R.,
+    #   H=Pass%, I=P.I., J-O=Buckets, P-X=Grades)
+    LAST_COL = 'X'
+    
+    # ── Row 1: Title ──
+    _write_title_row(ws, title, LAST_COL, row=1)
+    
+    # ── Row 2: Subtitle (Class | Year) ──
+    _write_subtitle_row(ws, class_label, LAST_COL, row=2, exam_year=exam_year)
+    
+    # ── Row 3: Spacer ──
+    ws.row_dimensions[3].height = 6
+
+    # ── Row 4–5: Column Headers (merged) ──
+    # Row 4 merged groups
+    header_groups = [
+        ('A4:A5', 'Class/Stream' if 'Stream' in sheet_name else 'B/G'),
+        ('B4:G4', 'No. of students'),
+        ('H4:H5', 'Pass %'),
+        ('I4:I5', 'P.I.'),
+        ('J4:O4', 'Number of students securing\nMarks % between'),
+        ('P4:X4', 'Number of Grades\n(Considering 5 main subjects)'),
+    ]
+    
+    from openpyxl.utils.cell import range_boundaries
+    
+    for merge_range, text in header_groups:
+        ws.merge_cells(merge_range)
+        cell = ws[merge_range.split(':')[0]]
+        cell.value = text
+        
+        # Apply Border to merged range
+        min_col, min_row, max_col, max_row = range_boundaries(merge_range)
+        style_range_border(ws, min_row, min_col, max_row, max_col, THIN_BORDER)
+    
+    # Row 5 sub-headers
+    sub_headers = {
+        'B5': 'Regd', 'C5': 'Abst', 'D5': 'App', 'E5': 'Pass', 'F5': 'Comp', 'G5': 'E.R.',
+        'J5': '90% &\nabove', 'K5': '75 to\n89.9%', 'L5': '60 to\n74.9%', 
+        'M5': '45 to\n59.9%', 'N5': '33 to\n44.9%', 'O5': '< 33%',
+        'P5': 'A1', 'Q5': 'A2', 'R5': 'B1', 'S5': 'B2', 
+        'T5': 'C1', 'U5': 'C2', 'V5': 'D1', 'W5': 'D2', 'X5': 'E'
+    }
+    for cell_ref, text in sub_headers.items():
+        ws[cell_ref] = text
+    
+    # Style header rows 4–5 (columns A to X = 1 to 24)
+    for row_idx in [4, 5]:
+        for col_idx in range(1, 25):
+            cell = ws.cell(row=row_idx, column=col_idx)
+            if row_idx == 4:
+                cell.fill = HEADER_FILL
+                cell.font = HEADER_FONT
+            else:
+                cell.fill = SUB_HEADER_FILL
+                cell.font = SUB_HEADER_FONT
+            cell.alignment = CENTER
+            cell.border = THIN_BORDER
+    
+    ws.row_dimensions[4].height = 32
+    ws.row_dimensions[5].height = 32
+    
+    # ── Data Rows ──
+    current_row = 6
+    ws.freeze_panes = "A6"
+    
+    for i, item in enumerate(rows_data):
+        buckets = item.get('buckets', {})
+        grades = item.get('grades', {})
+        # Check if row is a "Total" row (e.g. "Class X Total", "Class XII Total", or just "Total")
+        label_lower = item.get('label', '').lower()
+        is_total = 'total' in label_lower
+        is_alt = i % 2 == 1
+        
+        if is_total:
+            row_fill = TITLE_FILL
+            row_font = TITLE_FONT  # White Bold
+        else:
+             row_fill = ALT_ROW_FILL if is_alt else NO_FILL
+             row_font = DATA_FONT
+        
+        # Registered = appeared + absent (absent students are not in appeared)
+        appeared_val = item.get('appeared', 0)
+        absent_val = item.get('absent', 0)
+        # If there's no explicit 'registered' key, compute it
+        registered_val = item.get('registered', appeared_val + absent_val)
+        
+        data_cells = {
+            'A': item.get('label', ''),
+            'B': registered_val,
+            'C': absent_val,
+            'D': appeared_val,
+            'E': item.get('passed', 0),
+            'F': item.get('comp', 0),
+            'G': item.get('fail', 0),
+        }
+        
+        # Write basic cells
+        for col_letter, val in data_cells.items():
+            cell = ws[f"{col_letter}{current_row}"]
+            cell.value = val
+            cell.font = row_font
+            cell.alignment = CENTER if col_letter != 'A' else LEFT_ALIGN
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL:
+                cell.fill = row_fill
+        
+        # Pass % (column H)
+        cell_h = ws[f"H{current_row}"]
+        try: cell_h.value = float(item.get('pass_percentage', 0))
+        except: cell_h.value = 0.0
+        _apply_number_format(cell_h, cell_h.value)
+        
+        cell_h.font = row_font
+        cell_h.alignment = CENTER
+        cell_h.border = THIN_BORDER
+        if row_fill != NO_FILL: cell_h.fill = row_fill
+        
+        # PI (column I)
+        cell_i = ws[f"I{current_row}"]
+        try: cell_i.value = float(item.get('average_pi', 0))
+        except: cell_i.value = 0.0
+        _apply_number_format(cell_i, cell_i.value)
+        
+        cell_i.font = row_font
+        cell_i.alignment = CENTER
+        cell_i.border = THIN_BORDER
+        if row_fill != NO_FILL: cell_i.fill = row_fill
+        
+        # Marks Buckets (J-O, columns 10-15)
+        bucket_map = ['90-100', '75-89.9', '60-74.9', '45-59.9', '33-44.9', '< 33']
+        for j, bk in enumerate(bucket_map):
+            cell = ws.cell(row=current_row, column=10 + j)
+            cell.value = buckets.get(bk, 0)
+            cell.font = row_font
+            cell.alignment = CENTER
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
+        
+        # Grades (P-X, columns 16-24)
+        grade_order = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]
+        for j, g in enumerate(grade_order):
+            cell = ws.cell(row=current_row, column=16 + j)
+            cell.value = grades.get(g, 0)
+            cell.font = row_font
+            cell.alignment = CENTER
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
+        
+        current_row += 1
+
+    # ── Column Widths ──
+    ws.column_dimensions['A'].width = 20
+    for col_idx in range(2, 10):  # B-I (Regd, Abst, App, Pass, Comp, ER, Pass%, PI)
+        ws.column_dimensions[get_column_letter(col_idx)].width = 10
+    for col_idx in range(10, 16):  # J-O Marks bucket cols
+        ws.column_dimensions[get_column_letter(col_idx)].width = 10
+    for col_idx in range(16, 25):  # P-X Grade cols
+        ws.column_dimensions[get_column_letter(col_idx)].width = 6
+    
+    # Freeze panes set to A6 above
+
+
+
+
+# ─── Teacher Analysis Sheets ─────────────────────────────────────────────
+
+def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suffix=""):
+    """
+    Creates a SINGLE detailed sheet: "Teacher wise Analysis".
+    Columns: Teacher, Designation, Subject, Section, Category, Stats...
+    Includes Unmapped Teachers and Section breakdowns.
+    """
+    if not teacher_data: 
+        return
+
+    # Prepare Data Rows
+    detailed_rows = []
+    
+    # Sort teachers: "Teacher not mapped" should be last or first? 
+    # Sort teachers alphabetically
+    sorted_tids = sorted(teacher_data.keys(), key=lambda t: teacher_data[t]['name'])
+    
+    for tid in sorted_tids:
+        t = teacher_data[tid]
+        t_name = t['name']
+        desig = t.get('designation', '')
+        
+        # Iterate over detailed stats: (sub_code, section)
+        if 'detailed' not in t:
+            # Fallback for old data structure? Or just skip?
+            # Should exist if aggregation is updated.
+            continue
+            
+        # Sort keys by Subject Code then Section
+        # key is (sub_code, section)
+        sorted_keys = sorted(t['detailed'].keys())
+        
+        for sub_code, section in sorted_keys:
+            # Get Subject Name
+            sub_name = ""
+            if sub_code in t['subjects']:
+                sub_name = t['subjects'][sub_code]['subject_name']
+            
+            det_stats = t['detailed'][(sub_code, section)]
+            
+            # Create rows for Boys, Girls, Total
+            for cat, key in [('Boys','Boys'), ('Girls','Girls'), ('Total','Total')]:
+                stats = det_stats[key]
+                row = {
+                    "Teacher": t_name,
+                    "Designation": desig,
+                    "Subject": f"{sub_name} ({sub_code})",
+                    "Section": section,
+                    "Category": cat,
+                    "App": stats['appeared'],
+                    "Pass": stats['passed'],
+                    "Comp": stats['comp'],
+                    "E.R.": stats['fail'],
+                    "Pass %": stats.get('pass_percentage', 0),
+                    "P.I.": stats.get('pi', 0),
+                    "buckets": stats.get('buckets', {}),
+                    "grades": stats.get('grades', {})
+                }
+                detailed_rows.append(row)
+
+    sheet_name = f"Teacher wise Analysis{sheet_suffix}"
+    _write_analysis_sheet(workbook, sheet_name, f"TEACHER WISE ANALYSIS - SUBJECT & SECTION DETAILS", 
+                          detailed_rows, [("Teacher", 25), ("Designation", 15), ("Subject", 25), ("Section", 8)], class_label)
+
+
+def _write_analysis_sheet(workbook, sheet_name, title, data_rows, context_headers, class_label):
+    """
+    Generic writer for teacher analysis tables.
+    data_rows: list of dicts with keys: 
+               (context_keys...), Category, App, Pass, Pass %, PI, Grades...
+    context_headers: list of (col_name, width)
+    class_label: e.g. "Class X"
+    """
+    # Create valid sheet name (max 31 chars)
+    valid_name = sheet_name[:31] 
+    
+    # Check if sheet exists (rare but possible), if so append
+    # But here we are creating fresh
+    ws = None
+    # Access workbook directly to create
+    ws = workbook.create_sheet(valid_name)
+    
+    # 1. Title
+    total_cols = len(context_headers) + 1 + 6 + 6 + 9
+    last_col = get_column_letter(total_cols)
+    _write_title_row(ws, title, last_col, row=1)
+    
+    # 2. Subtitle
+    _write_subtitle_row(ws, class_label, last_col, row=2, exam_year=exam_year)
+    
+    # 3. Spacer
+    ws.row_dimensions[3].height = 6
+    
+    # 4. Header Row (shifted to 4)
+    row_num = 4
+    col_idx = 1
+    
+    # Context Headers
+    for header, width in context_headers:
+        cell = ws.cell(row=row_num, column=col_idx)
+        cell.value = header
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+        cell.alignment = CENTER
+        cell.border = HEADER_BORDER
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+        col_idx += 1
+        
+    # Fixed Headers
+    headers = [
+        ("Category", 10), ("App", 6), ("Pass", 6), ("Comp", 6), ("E.R.", 6),
+        ("Pass %", 8), ("P.I.", 6)
+    ]
+    headers += [("90-100", 6), ("75-89", 6), ("60-74", 6), ("45-59", 6), ("33-44", 6), ("< 33", 6)] # Buckets
+    headers += [("A1", 4), ("A2", 4), ("B1", 4), ("B2", 4), ("C1", 4), ("C2", 4), ("D1", 4), ("D2", 4), ("E", 4)] # Grades
+    
+    for header, width in headers:
+        cell = ws.cell(row=row_num, column=col_idx)
+        cell.value = header
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+        cell.alignment = CENTER
+        cell.border = HEADER_BORDER
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+        col_idx += 1
+        
+    ws.freeze_panes = "A5"
+    
+    # 5. Data Rows
+    row_num = 5
+    for i, row_data in enumerate(data_rows):
+        is_total = row_data.get('Category') == 'Total'
+        is_alt = (row_num - 4) % 2 == 1
+        
+        row_fill = MAIN_ROW_FILL if is_total else (ALT_ROW_FILL if is_alt else NO_FILL)
+        row_font = DATA_BOLD_FONT if is_total else DATA_FONT
+        
+        c = 1
+        # Write Context
+        for header, _ in context_headers:
+            val = row_data.get(header, '')
+            cell = ws.cell(row=row_num, column=c)
+            cell.value = val
+            cell.font = row_font
+            cell.alignment = LEFT_ALIGN
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
+            c += 1
+            
+        # Write Standard Stats
+        std_keys = ['Category', 'App', 'Pass', 'Comp', 'E.R.', 'Pass %', 'P.I.']
+        for key in std_keys:
+            val = row_data.get(key, '')
+            cell = ws.cell(row=row_num, column=c)
+            cell.value = val
+            
+            # Apply formatting if it's Pass % or P.I.
+            if key in ['Pass %', 'P.I.']:
+                 _apply_number_format(cell, val)
+                 
+            cell.font = row_font
+            cell.alignment = CENTER
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
+            c += 1
+        
+        # Buckets
+        buckets = row_data.get('buckets', {})
+        b_keys = ["90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33"]
+        for bk in b_keys:
+            cell = ws.cell(row=row_num, column=c)
+            cell.value = buckets.get(bk, 0)
+            cell.font = row_font
+            cell.alignment = CENTER
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
+            c += 1
+            
+        # Grades
+        grades = row_data.get('grades', {})
+        g_keys = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]
+        for g in g_keys:
+            cell = ws.cell(row=row_num, column=c)
+            cell.value = grades.get(g, 0)
+            cell.font = row_font
+            cell.alignment = CENTER
+            cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
+            c += 1
+            
+        row_num += 1
+
+
+
+# ─── New Export Architecture ─────────────────────────────────────────────
+
+def export_combined_report(output_path, data_x=None, data_xii=None, shift_label=None):
+    """
+    Exports combined report for Class X and XII.
+    data_x, data_xii: Dicts containing 'students', 'kv_summary', etc.
+    """
+
+    with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
+        workbook = writer.book
+        
+        # 1. Combined School Summary
+        summary_rows = []
+        school_name = ""
+        
+        def add_summary_rows(kv_sum, prefix):
+            nonlocal school_name
+            if not kv_sum: return
+            local_summary = kv_sum.get('school_summary', {})
+            if not school_name and not kwargs.get('school_name'): pass # Handled cleanly below
+            
+            breakdown = kv_sum.get('gender_breakdown', {})
+            cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
+            for label, key in cats:
+                stats = breakdown.get(key, {})
+                row_data = stats.copy()
+                row_data['label'] = f"{prefix} {label}"
+                row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
+                summary_rows.append(row_data)
+
+        if data_x: add_summary_rows(data_x.get('kv_summary'), "Class X")
+        if data_xii: add_summary_rows(data_xii.get('kv_summary'), "Class XII")
+            
+        shift_suffix = f" ({shift_label})" if shift_label and shift_label != "Select" else ""
+        title = f"SCHOOL PROFICIENCY REPORT: {school_name or summary_rows[0].get('school_name', '') if summary_rows else ''}{shift_suffix}"
+        if exam_year:
+            title += f" — {exam_year}"
+        
+        _create_formatted_summary_sheet(workbook, 'School_Summary', title, summary_rows, "Class X & XII", exam_year=exam_year)
+        
+        # 2. Results
+        # For Class X: Subject Sheets have NO suffix (e.g. "041"), Index is "Index_Class_X"
+        if data_x:
+            _write_class_analysis_results(writer, data_x, "Class X", " (Class X)", "_X", shift_label, 
+                                          index_name="Index_Class_X", subject_suffix="", exam_year=exam_year)
+        # For Class XII: Subject Sheets have suffix (e.g. "041_XII") to avoid collision if codes overlap, Index is "Index_Class_XII"
+        if data_xii:
+            _write_class_analysis_results(writer, data_xii, "Class XII", " (Class XII)", "_XII", shift_label,
+                                          index_name="Index_Class_XII", subject_suffix="_XII", exam_year=exam_year)
+
+
+
+
+def export_to_excel(students, kv_summary, subject_summary, output_path, 
+                    main_class=None,
+                    stream_data=None, ro_data=None, toppers_data=None, sub_toppers_data=None,
+                    students_90=None, students_a1=None, students_a1_main=None, students_a1_best5=None,
+                    category_data=None, failure_analysis_data=None, shift_label=None,
+                    teacher_data=None, exam_year="", school_name=""):
+
+    
+    # Bundle into data dict
+    data = {
+        'students': students, 'kv_summary': kv_summary, 'subject_summary': subject_summary,
+        'main_class': main_class, 'stream_data': stream_data,
+        'toppers_data': toppers_data, 'sub_toppers_data': sub_toppers_data,
+        'students_90': students_90, 'students_a1': students_a1,
+        'students_a1_main': students_a1_main, 'students_a1_best5': students_a1_best5,
+        'failure_analysis_data': failure_analysis_data, 'teacher_data': teacher_data
+    }
+    
+
+    
+    class_name = main_class or "Class"
+    if main_class == "CLASS_X": class_name = "Class X"
+    elif main_class == "CLASS_XII": class_name = "Class XII"
+    
+    shift_suffix = f" ({shift_label})" if shift_label and shift_label != "Select" else ""
+
+    with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
+        workbook = writer.book
+        
+        # 1. School Summary (Single Class)
+        summary_data = kv_summary.get('school_summary', {})
+        breakdown = kv_summary.get('gender_breakdown', {})
+        
+        school_rows = []
+        cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
+        for label, key in cats:
+            stats = breakdown.get(key, {})
+            row_data = stats.copy()
+            row_data['label'] = label
+            row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
+            school_rows.append(row_data)
+            
+        
+        sch_name_display = school_name if school_name else summary_data.get('school_name', '')
+        sch_code_display = f" [{summary_data.get('school_code', '')}]" if summary_data.get('school_code') else ""
+        title = f"SCHOOL PROFICIENCY REPORT: {sch_name_display}{sch_code_display} - {class_name}{shift_suffix}"
+
+        if exam_year:
+            title += f" — {exam_year}"
+        _create_formatted_summary_sheet(workbook, 'School_Summary', title, school_rows, class_name, exam_year=exam_year)
+        
+        # 2. Detailed Sheets (No suffix for single export)
+        _write_class_analysis_results(writer, data, class_name, "", "", shift_label, exam_year=exam_year)
+    
+
+
+
+def _write_class_analysis_results(writer, data, class_display_label, title_suffix, sheet_suffix, shift_label, index_name=None, subject_suffix=None, exam_year="", school_name=""):
+
+    """
+    Writes Index and detailed sheets for a specific class.
+    sheet_suffix: Appended to generic sheet names (e.g. "_X")
+    index_name: Override for Index sheet name.
+    subject_suffix: Override suffix for subject sheets. If None, uses sheet_suffix.
+    """
+    workbook = writer.book
+    shift_label_str = f" ({shift_label})" if shift_label and shift_label != "Select" else ""
+    full_shift_suffix = f"{title_suffix}{shift_label_str}" 
+    
+    # Resolve optional naming args
+    final_index_name = index_name if index_name else f"Index{sheet_suffix}"
+    final_subject_suffix = subject_suffix if subject_suffix is not None else sheet_suffix
+
+    # Unpack
+    students = data.get('students')
+    subject_summary = data.get('subject_summary')
+    main_class = data.get('main_class')
+    stream_data = data.get('stream_data')
+    toppers_data = data.get('toppers_data')
+    sub_toppers_data = data.get('sub_toppers_data')
+    students_90 = data.get('students_90')
+    students_a1 = data.get('students_a1')
+    students_a1_main = data.get('students_a1_main')
+    students_a1_best5 = data.get('students_a1_best5')
+    failure_analysis_data = data.get('failure_analysis_data')
+    teacher_data = data.get('teacher_data')
+    
+    # FALLBACK teacher data
+    if not teacher_data and students:
+         try:
+            from core.teacher_aggregation import aggregate_teacher_data
+            teacher_data = aggregate_teacher_data(students, main_class)
+         except: pass
+
+    # 1. Index Sheet
+    sub_data = {}
+    if main_class and main_class in subject_summary:
+        sub_data = subject_summary[main_class]
+    else:
+        # Fallback to first key
+        for cls, d in subject_summary.items():
+            if d: sub_data = d; break
+    
+    # Use valid sheet name for Index
+    final_index_name = final_index_name[:31]
+    
+    index_rows = []
+    for code in sorted(sub_data.keys()):
+        sheet_target = f"{code}{final_subject_suffix}"
+        # Ensure sheet name valid (31 chars)
+        sheet_target = sheet_target[:31]
+        
+        index_rows.append({
+            "Sl. No.": len(index_rows) + 1,
+            "Subject Name": sub_data[code]['subject_name'],
+            "Subject Code": code,
+            "Link": "Go to Analysis"
+        })
+        
+    df_index = pd.DataFrame(index_rows)
+    
+    if not df_index.empty:
+        df_index.to_excel(writer, sheet_name=final_index_name, startrow=2, index=False)
+        
+        ws_idx = writer.sheets[final_index_name]
+        _write_title_row(ws_idx, f"SUBJECT INDEX - {class_display_label}{full_shift_suffix}", 'D', row=1)
+        
+        _write_subtitle_row(ws_idx, class_display_label, 'D', row=2, exam_year=exam_year)
+        
+        for col_idx in range(1, 5):
+            cell = ws_idx.cell(row=3, column=col_idx)
+            cell.fill = HEADER_FILL
+            cell.font = HEADER_FONT
+            cell.alignment = CENTER
+            cell.border = HEADER_BORDER
+        
+        max_row = ws_idx.max_row
+        if max_row > 3:
+            _style_data_rows(ws_idx, 4, max_row, 1, 4, bold_first_col=False)
+            
+            sorted_codes = sorted(sub_data.keys())
+            for i, code in enumerate(sorted_codes):
+                r = i + 4
+                if r <= max_row:
+                    cell = ws_idx.cell(row=r, column=4)
+                    sheet_tgt = f"{code}{final_subject_suffix}"[:31]
+                    cell.hyperlink = f"#'{sheet_tgt}'!A1"
+                    cell.font = LINK_FONT
+            
+        ws_idx.column_dimensions['A'].width = 10
+        ws_idx.column_dimensions['B'].width = 40
+        ws_idx.column_dimensions['C'].width = 15
+        ws_idx.column_dimensions['D'].width = 18
+        ws_idx.freeze_panes = "A4"
+
+    # 2. Subject Sheets
+    for code in sorted(sub_data.keys()):
+        data = sub_data[code]
+        s_name = data['subject_name']
+        s_breakdown = data.get('gender_breakdown', {})
+        
+        sheet_rows = []
+        cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
+        for label, key in cats:
+            stats = s_breakdown.get(key, {})
+            s_grades = stats.get('grades', {})
+            s_buckets = stats.get('buckets', {})
+            row = {
+                    "Category": label,
+                    "Reg": stats.get('registered', stats.get('appeared', 0)),
+                    "Absent": stats.get('absent', 0),
+                    "Appeared": stats.get('appeared', 0),
+                    "Passed": stats.get('passed', 0),
+                    "Pass %": stats.get('pass_percentage', 0),
+                    "Max Mrk": stats.get('max_marks', 0),
+                    "Min Mrk": stats.get('min_marks', 0),
+                    "Avg Mrk": stats.get('avg_marks', 0),
+                    "90-100": s_buckets.get('90-100', 0),
+                    "75-89.9": s_buckets.get('75-89.9', 0),
+                    "60-74.9": s_buckets.get('60-74.9', 0),
+                    "45-59.9": s_buckets.get('45-59.9', 0),
+                    "33-44.9": s_buckets.get('33-44.9', 0),
+                    "< 33": s_buckets.get('< 33', 0),
+                    "A1": s_grades.get('A1', 0), "A2": s_grades.get('A2', 0),
+                    "B1": s_grades.get('B1', 0), "B2": s_grades.get('B2', 0),
+                    "C1": s_grades.get('C1', 0), "C2": s_grades.get('C2', 0),
+                    "D1": s_grades.get('D1', 0), "D2": s_grades.get('D2', 0),
+                    "E": s_grades.get('E', 0),
+                    "NxW": stats.get('nxw', 0), "P.I.": stats.get('average_pi', 0)
+            }
+            sheet_rows.append(row)
+            
+        df_sub = pd.DataFrame(sheet_rows)
+        cols = ["Category", "Reg", "Absent", "Appeared", "Passed", "Pass %",
+                "Max Mrk", "Min Mrk", "Avg Mrk",
+                "90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33",
+                "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E", "NxW", "P.I."]
+        df_sub = df_sub.reindex(columns=cols)
+        
+        sheet_name = f"{code}{final_subject_suffix}"
+        df_sub.to_excel(writer, sheet_name=sheet_name, startrow=3, index=False)
+        
+        ws = writer.sheets[sheet_name]
+        num_cols = len(cols)
+        last_col = get_column_letter(num_cols)
+        
+        _write_title_row(ws, f"SUBJECT WISE ANALYSIS: {s_name} [{code}]{full_shift_suffix}", last_col, row=1)
+        
+        _write_subtitle_row(ws, class_display_label, last_col, row=2)
+        
+        # Spacer Row
+        ws.row_dimensions[3].height = 6
+        
+        for col_idx in range(1, num_cols + 1):
+             cell = ws.cell(row=4, column=col_idx)
+             cell.fill = HEADER_FILL
+             cell.font = HEADER_FONT
+             cell.alignment = CENTER
+             cell.border = HEADER_BORDER
+             
+        max_row = ws.max_row
+        if max_row > 4:
+            for row_idx in range(5, max_row + 1):
+                is_total = str(ws.cell(row=row_idx, column=1).value).lower() == 'total'
+                is_alt = (row_idx - 5) % 2 == 1
+                for col_idx in range(1, num_cols + 1):
+                    cell = ws.cell(row=row_idx, column=col_idx)
+                    cell.border = THIN_BORDER
+                    cell.alignment = CENTER if col_idx > 1 else LEFT_ALIGN
+                    
+                    # Apply Number Format to Pass % (col 6), Avg Mrk (col 9), P.I. (last col)
+                    if col_idx in (6, 9, num_cols):
+                        _apply_number_format(cell, cell.value)
+                        
+                    if is_total:
+                        cell.font = DATA_BOLD_FONT
+                        cell.fill = MAIN_ROW_FILL
+                    else:
+                        cell.font = DATA_FONT
+                        if is_alt: cell.fill = ALT_ROW_FILL
+                        
+        ws.column_dimensions['A'].width = 12
+        for x in range(2, 7): ws.column_dimensions[get_column_letter(x)].width = 10
+        for x in range(7, 10): ws.column_dimensions[get_column_letter(x)].width = 10  # Max/Min/Avg
+        for x in range(10, 16): ws.column_dimensions[get_column_letter(x)].width = 8  # Buckets
+        for x in range(16, 25): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
+        ws.column_dimensions[get_column_letter(25)].width = 6   # NxW
+        ws.column_dimensions[get_column_letter(26)].width = 8   # P.I.
+        
+        ws.freeze_panes = "A5"
+        
+    # 3. Student Details
+    df_stud = _create_formatted_student_df(students, main_class)
+    if not df_stud.empty:
+        sheet_name = f"Student_Details{sheet_suffix}"
+        df_stud.to_excel(writer, sheet_name=sheet_name, index=False)
+        ws_stud = writer.sheets[sheet_name]
+        _style_detail_sheet(ws_stud, f"STUDENT DETAILS - {class_display_label}{full_shift_suffix}", len(df_stud.columns), class_display_label, exam_year=exam_year)
+        
+    # ─── New Export Architecture ─────────────────────────────────────────────
+
+    # 4. Streams
+    if stream_data:
+        stream_rows = []
+        for stream, categories in stream_data.items():
+            total_stats = categories.get('Total', {})
+            row_data = total_stats.copy()
+            row_data['label'] = stream
+            stream_rows.append(row_data)
+        
+        sheet_name = f"Stream_Analysis{sheet_suffix}"
+        _create_formatted_summary_sheet(workbook, sheet_name, f"STREAM WISE ANALYSIS: {full_shift_suffix}", stream_rows, "Class XII", exam_year=exam_year)
+
+    # 5. Teacher Analysis
+    if teacher_data:
+        _write_teacher_detailed_sheet(workbook, teacher_data, class_display_label, sheet_suffix=sheet_suffix)
+
+    # 6. Toppers
+    if toppers_data:
+        df = _create_formatted_student_df(toppers_data, main_class)
+        if not df.empty:
+            sheet_name = f"Overall_Toppers{sheet_suffix}"
+            df.to_excel(writer, sheet_name=sheet_name, index=False)
+            _style_detail_sheet(writer.sheets[sheet_name], f"OVERALL TOPPERS - {class_display_label}{full_shift_suffix}", len(df.columns), class_display_label, exam_year=exam_year)
+
+    if sub_toppers_data:
+        df_sub_top = pd.DataFrame(sub_toppers_data)
+        disp_cols = {'subject_name': 'Subject', 'marks': 'Marks', 'student_name': 'Student Name', 'teacher_name': 'Teacher Name', 'section': 'Section'}
+        avail_cols = [c for c in disp_cols.keys() if c in df_sub_top.columns]
+        df_sub_top = df_sub_top[avail_cols].rename(columns=disp_cols)
+        
+        if not df_sub_top.empty:
+            sheet_name = f"Subject_Toppers{sheet_suffix}"
+            df_sub_top.to_excel(writer, sheet_name=sheet_name, index=False)
+            _style_detail_sheet(writer.sheets[sheet_name], f"SUBJECT TOPPERS - {class_display_label}{full_shift_suffix}", len(df_sub_top.columns), class_display_label, exam_year=exam_year)
+
+    if students_90:
+        formatted_90 = []
+        for s in students_90:
+            new_s = s.copy()
+            pct = new_s.get('percentage', 0)
+            if pct > 1.0: new_s['percentage'] = pct / 100.0
+            formatted_90.append(new_s)
+        df_90 = pd.DataFrame(formatted_90)
+        if not df_90.empty:
+            col_map_90 = {'name': 'Name', 'marks': 'Total Marks', 'percentage': 'Percentage'}
+            df_90 = df_90.rename(columns=col_map_90)
+            target_cols = ['Name', 'Total Marks', 'Percentage']
+            final_cols_90 = [c for c in target_cols if c in df_90.columns]
+            df_90 = df_90[final_cols_90]
+            
+            sheet_name = f"Students_Above_90{sheet_suffix}"
+            df_90.to_excel(writer, sheet_name=sheet_name, index=False)
+            ws_90 = writer.sheets[sheet_name]
+
+            _style_detail_sheet(ws_90, f"STUDENTS SCORING >= 90% - {class_display_label}{full_shift_suffix}", len(df_90.columns), class_display_label, exam_year=exam_year)
+
+    a1_sheets = [
+        ("A1_All_Subjects", students_a1, "STUDENTS WITH A1 IN ALL SUBJECTS", 6),
+        ("A1_Main_Subjects", students_a1_main, "STUDENTS WITH A1 IN MAIN SUBJECTS", 5),
+        ("A1_Best_5_Subjects", students_a1_best5, "STUDENTS WITH A1 IN BEST 5 SUBJECTS", 5)
+    ]
+    
+    for s_name, s_data, s_title, n_slots in a1_sheets:
+        if s_data:
+            df_a1 = _create_a1_df(s_data, main_class=main_class, num_slots=n_slots)
+            if not df_a1.empty:
+                full_s_name = f"{s_name}{sheet_suffix}"[:31]
+                df_a1.to_excel(writer, sheet_name=full_s_name, index=False)
+                ws = writer.sheets[full_s_name]
+                _style_detail_sheet(ws, f"{s_title} - {class_display_label}{full_shift_suffix}", len(df_a1.columns), class_display_label, exam_year=exam_year)
+                ws.column_dimensions['B'].width = 25
+                ws.column_dimensions['A'].width = 8
+                for i in range(n_slots):
+                    base = 6 + (i*3) + 1
+                    if "Stream" not in df_a1.columns: base -= 1 
+                    col_let = get_column_letter(base)
+                    ws.column_dimensions[col_let].width = 20
+                    ws.column_dimensions[get_column_letter(base+1)].width = 5
+                    ws.column_dimensions[get_column_letter(base+2)].width = 5
+
+    if failure_analysis_data:
+        df_diag = pd.DataFrame(failure_analysis_data)
+        if not df_diag.empty:
+            sheet_name = f"Failure_Analysis{sheet_suffix}"
+            df_diag.to_excel(writer, sheet_name=sheet_name, index=False)
+            ws_diag = writer.sheets[sheet_name]
+            num_cols = len(df_diag.columns)
+            last_col = get_column_letter(num_cols)
+            ws_diag.insert_rows(1)
+            _write_title_row(ws_diag, f"FAILURE ANALYSIS - {class_display_label}{full_shift_suffix}", last_col, row=1)
+            
+            # Insert Subtitle
+            ws_diag.insert_rows(2)
+            _write_subtitle_row(ws_diag, class_display_label, last_col, row=2, exam_year=exam_year)
+            
+            # Insert Spacer
+            ws_diag.insert_rows(3)
+            ws_diag.row_dimensions[3].height = 6
+            
+            # Expand header to occupy rows 4 and 5
+            ws_diag.insert_rows(5)
+            
+            for col_idx in range(1, num_cols + 1):
+                # Merge R4:R5 for each column
+                ws_diag.merge_cells(start_row=4, start_column=col_idx, end_row=5, end_column=col_idx)
+                
+                c4 = ws_diag.cell(row=4, column=col_idx)
+                c4.fill = HEADER_FILL
+                c4.font = HEADER_FONT
+                c4.alignment = CENTER
+                
+                c5 = ws_diag.cell(row=5, column=col_idx)
+                c5.fill = HEADER_FILL
+                
+                style_range_border(ws_diag, 4, col_idx, 5, col_idx, HEADER_BORDER)
+
+            max_row = ws_diag.max_row
+            if max_row > 5:
+                # Data starts at 6
+                _style_data_rows(ws_diag, 6, max_row, 1, num_cols, bold_first_col=False)
+                
+            ws_diag.freeze_panes = "A6"
+            _auto_fit_columns(ws_diag)
+
+
+def export_combined_report(output_path, data_x, data_xii, shift_label=None, exam_year="", school_name=""):
+
+
+    
+    with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
+        workbook = writer.book
+        
+        # 1. Combined School Summary
+        summary_rows = []
+        school_name = ""
+        
+        # Helper to extract summary rows
+        def add_summary_rows(kv_sum, prefix):
+            nonlocal school_name
+            if not kv_sum: return
+            local_summary = kv_sum.get('school_summary', {})
+            if not school_name:
+                school_name = local_summary.get('school_name', '')
+            
+            breakdown = kv_sum.get('gender_breakdown', {})
+            cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
+            for label, key in cats:
+                stats = breakdown.get(key, {})
+                row_data = stats.copy()
+                row_data['label'] = f"{prefix} {label}"
+                row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
+                summary_rows.append(row_data)
+
+        if data_x: add_summary_rows(data_x.get('kv_summary'), "Class X")
+        if data_xii: add_summary_rows(data_xii.get('kv_summary'), "Class XII")
+            
+        shift_suffix = f" ({shift_label})" if shift_label and shift_label != "Select" else ""
+        title = f"SCHOOL PROFICIENCY REPORT: {school_name or summary_rows[0].get('school_name', '') if summary_rows else ''}{shift_suffix}"
+        if exam_year:
+            title += f" — {exam_year}"
+        
+        _create_formatted_summary_sheet(workbook, 'School_Summary', title, summary_rows, "Class X & XII", exam_year=exam_year)
+        
+        # 2. Results
+        # For Class X: Subject Sheets have NO suffix (e.g. "041"), Index is "Index_Class_X"
+        if data_x:
+            _write_class_analysis_results(writer, data_x, "Class X", " (Class X)", "_X", shift_label, 
+                                          index_name="Index_Class_X", subject_suffix="", exam_year=exam_year)
+        # For Class XII: Subject Sheets have suffix (e.g. "041_XII") to avoid collision if codes overlap, Index is "Index_Class_XII"
+        if data_xii:
+            # Map stream_summary to stream_data if missing
+            if 'stream_summary' in data_xii and 'stream_data' not in data_xii:
+                 data_xii['stream_data'] = data_xii['stream_summary']
+                 
+            _write_class_analysis_results(writer, data_xii, "Class XII", " (Class XII)", "_XII", shift_label,
+                                          index_name="Index_Class_XII", subject_suffix="_XII", exam_year=exam_year)
+

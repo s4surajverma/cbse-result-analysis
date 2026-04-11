@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Stream Analysis — {{ class_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-signpost-split me-2"></i>Stream-wise Analysis — {{ class_label }}</h2>
+    <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+</div>
+
+{% if no_data %}
+<div class="alert alert-warning"><i class="bi bi-info-circle me-2"></i>No result data loaded.</div>
+{% elif not streams %}
+<div class="alert alert-info"><i class="bi bi-info-circle me-2"></i>No stream data available.</div>
+{% else %}
+
+{% for stream_name, categories in streams.items() | sort %}
+{% if categories.Total.appeared > 0 %}
+<div class="card glass-card mb-4">
+    <div class="card-header"><h5 class="mb-0"><i class="bi bi-signpost-2 me-2"></i>{{ stream_name }}</h5></div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th rowspan="2">Category</th>
+                        <th rowspan="2">Appeared</th><th rowspan="2">Passed</th><th rowspan="2">Comp</th><th rowspan="2">E.R.</th>
+                        <th rowspan="2">Pass%</th><th rowspan="2">Avg PI</th>
+                        <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students Marks % Between</th>
+                        <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
+                    </tr>
+                    <tr>
+                        <th>90+</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th>
+                        <th>A1</th><th>A2</th><th>B1</th><th>B2</th><th>C1</th><th>C2</th><th>D1</th><th>D2</th><th>E</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat_name in ["Boys", "Girls", "Total"] %}
+                    {% set s = categories[cat_name] %}
+                    <tr{% if cat_name == "Total" %} class="fw-bold table-active"{% endif %}>
+                        <td>{{ cat_name }}</td>
+                        <td>{{ s.appeared }}</td><td>{{ s.passed }}</td><td>{{ s.comp }}</td><td>{{ s.fail }}</td>
+                        <td>{{ s.pass_percentage|format_number }}%</td><td>{{ s.mean_pi|format_number }}</td>
+                        <td>{{ s.buckets['90-100'] }}</td>
+                        <td>{{ s.buckets['75-89.9'] }}</td>
+                        <td>{{ s.buckets['60-74.9'] }}</td>
+                        <td>{{ s.buckets['45-59.9'] }}</td>
+                        <td>{{ s.buckets['33-44.9'] }}</td>
+                        <td>{{ s.buckets['< 33']|default(0, true) }}</td>
+                        {% for g in ["A1","A2","B1","B2","C1","C2","D1","D2","E"] %}
+                        <td>{{ s.grades[g] }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+
+{% endif %}
+{% endblock %}
