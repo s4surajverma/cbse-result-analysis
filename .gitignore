@@ -15,7 +15,7 @@ env/
 
 # Migration and local scripts
 migrate_db.py
-Run_WebApp.bat
+run_locally.bat
 
 # IDE and OS files
 .vscode/
