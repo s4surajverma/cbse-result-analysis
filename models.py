@@ -2,6 +2,10 @@ from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKe
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from database import Base
+from datetime import datetime, timedelta
+
+def get_ist_time():
+    return datetime.utcnow() + timedelta(hours=5, minutes=30)
 
 
 class SchoolInfo(Base):
@@ -39,7 +43,7 @@ class ResultData(Base):
 
     class_level = Column(String(20), primary_key=True)
     data_json = Column(Text, nullable=False)
-    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    updated_at = Column(DateTime, default=get_ist_time, onupdate=get_ist_time)
 
 
 class Teacher(Base):
@@ -75,7 +79,7 @@ class UploadLog(Base):
     school_name = Column(String(255), nullable=False)
     exam_year = Column(String(50), nullable=False)
     class_level = Column(String(50), nullable=False)
-    uploaded_at = Column(DateTime, server_default=func.now())
+    uploaded_at = Column(DateTime, default=get_ist_time)
 
 class ContactMessage(Base):
     __tablename__ = "contact_messages"
@@ -85,4 +89,4 @@ class ContactMessage(Base):
     email = Column(String(255), nullable=False)
     phone = Column(String(50), nullable=True)
     message = Column(Text, nullable=False)
-    submitted_at = Column(DateTime, server_default=func.now())
+    submitted_at = Column(DateTime, default=get_ist_time)
