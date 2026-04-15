@@ -1,5 +1,6 @@
 """
 PI Calculation Logic - Ported from core/calculation.py
+Supports both 2025 (file grades) and 2026 (derived grades) formats.
 """
 
 GRADE_POINTS = {
@@ -12,10 +13,22 @@ GRADE_POINTS = {
     'FAIL': 0
 }
 
+# AI subject code (Artificial Intelligence) — excluded in "Best 5 excl AI"
+AI_SUBJECT_CODE = '417'
+
 
 def _get_grade_points(grade):
     g = str(grade).upper().strip()
     return GRADE_POINTS.get(g, 0)
+
+
+def _get_marks_int(marks_val):
+    """Safely convert marks to int, returns 0 for invalid values."""
+    if isinstance(marks_val, (int, float)):
+        return int(marks_val)
+    if isinstance(marks_val, str) and marks_val.strip().isdigit():
+        return int(marks_val.strip())
+    return 0
 
 
 def calculate_student_pi(student, class_level="CLASS_X"):
@@ -97,6 +110,51 @@ def calculate_student_pi(student, class_level="CLASS_X"):
     new_student['pi_subjects'] = pi_subjects
     new_student['pi_value'] = pi_value
     new_student['total_marks'] = total_marks
+
+    # ── NEW: Calculate percentage columns ──────────────────────────────
+    all_marks = []
+    marks_excl_ai = []
+    for s in all_subjects:
+        m = _get_marks_int(s.get('marks', 0))
+        code = str(s.get('subject_code', '')).strip().zfill(3)
+        if m > 0 and m <= 100:
+            all_marks.append(m)
+            if code != AI_SUBJECT_CODE:
+                marks_excl_ai.append(m)
+
+    # Percentage of ALL subjects (all 6 or however many exist)
+    if all_marks:
+        new_student['percentage_all_subjects'] = round(sum(all_marks) / (len(all_marks)) , 2)
+        new_student['total_all_subjects'] = sum(all_marks)
+    else:
+        new_student['percentage_all_subjects'] = 0.0
+        new_student['total_all_subjects'] = 0
+
+    # Best 5 subjects (highest 5 marks from all)
+    sorted_all = sorted(all_marks, reverse=True)
+    if len(sorted_all) >= 5:
+        best5_total = sum(sorted_all[:5])
+        new_student['percentage_best_5'] = round(best5_total / 5, 2)
+        new_student['total_best_5'] = best5_total
+    elif sorted_all:
+        new_student['percentage_best_5'] = round(sum(sorted_all) / len(sorted_all), 2)
+        new_student['total_best_5'] = sum(sorted_all)
+    else:
+        new_student['percentage_best_5'] = 0.0
+        new_student['total_best_5'] = 0
+
+    # Best 5 subjects excluding AI (code 417)
+    sorted_excl_ai = sorted(marks_excl_ai, reverse=True)
+    if len(sorted_excl_ai) >= 5:
+        best5_excl_total = sum(sorted_excl_ai[:5])
+        new_student['percentage_best_5_excl_ai'] = round(best5_excl_total / 5, 2)
+        new_student['total_best_5_excl_ai'] = best5_excl_total
+    elif sorted_excl_ai:
+        new_student['percentage_best_5_excl_ai'] = round(sum(sorted_excl_ai) / len(sorted_excl_ai), 2)
+        new_student['total_best_5_excl_ai'] = sum(sorted_excl_ai)
+    else:
+        new_student['percentage_best_5_excl_ai'] = 0.0
+        new_student['total_best_5_excl_ai'] = 0
 
     return new_student
 

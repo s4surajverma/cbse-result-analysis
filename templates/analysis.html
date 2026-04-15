@@ -29,11 +29,13 @@
                     <th colspan="4" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of Students</th>
                     <th rowspan="2" class="align-middle">Pass%</th>
                     <th rowspan="2" class="align-middle">P.I.</th>
+                    <th colspan="3" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Avg. % of Students</th>
                     <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students Marks % Between</th>
                     <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades (5 Main Academic Subjects)</th>
                 </tr>
                 <tr>
                     <th>App</th><th>Pass</th><th>Comp</th><th>E.R.</th>
+                    <th title="Average % of All 6 Subjects">All 6 Sub</th><th title="Average % of Best 5 Subjects">Best 5</th><th title="Average % of Best 5 Subjects excluding AI">Best 5 (excl AI)</th>
                     <th>90+</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th>
                     <th>A1</th><th>A2</th><th>B1</th><th>B2</th><th>C1</th><th>C2</th><th>D1</th><th>D2</th><th>E</th>
                 </tr>
@@ -48,6 +50,9 @@
                     <td>{{ summary.total_fail + summary.total_essential_repeat }}</td>
                     <td><span class="badge-custom badge-pass">{{ summary.pass_percentage|format_number }}%</span></td>
                     <td style="color:var(--accent)">{{ summary.average_pi|format_number }}</td>
+                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct_all|default(0)|format_number }}%</td>
+                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct_best5|default(0)|format_number }}%</td>
+                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
                     <td>{{ gender.Total.buckets['90-100'] }}</td>
                     <td>{{ gender.Total.buckets['75-89.9'] }}</td>
                     <td>{{ gender.Total.buckets['60-74.9'] }}</td>
@@ -67,6 +72,9 @@
                     <td>{{ gender.M.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ gender.M.pass_percentage|format_number }}%</span></td>
                     <td>{{ gender.M.average_pi|format_number }}</td>
+                    <td>{{ gender.M.avg_pct_all|default(0)|format_number }}%</td>
+                    <td>{{ gender.M.avg_pct_best5|default(0)|format_number }}%</td>
+                    <td>{{ gender.M.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
                     <td>{{ gender.M.buckets['90-100'] }}</td>
                     <td>{{ gender.M.buckets['75-89.9'] }}</td>
                     <td>{{ gender.M.buckets['60-74.9'] }}</td>
@@ -86,6 +94,9 @@
                     <td>{{ gender.F.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ gender.F.pass_percentage|format_number }}%</span></td>
                     <td>{{ gender.F.average_pi|format_number }}</td>
+                    <td>{{ gender.F.avg_pct_all|default(0)|format_number }}%</td>
+                    <td>{{ gender.F.avg_pct_best5|default(0)|format_number }}%</td>
+                    <td>{{ gender.F.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
                     <td>{{ gender.F.buckets['90-100'] }}</td>
                     <td>{{ gender.F.buckets['75-89.9'] }}</td>
                     <td>{{ gender.F.buckets['60-74.9'] }}</td>
@@ -111,6 +122,7 @@
                     <td>{{ st.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ st.pass_percentage|format_number }}%</span></td>
                     <td>{{ st.mean_pi|format_number }}</td>
+                    <td>—</td><td>—</td><td>—</td>
                     <td>{{ st.buckets['90-100'] }}</td>
                     <td>{{ st.buckets['75-89.9'] }}</td>
                     <td>{{ st.buckets['60-74.9'] }}</td>

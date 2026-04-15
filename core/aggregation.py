@@ -20,7 +20,10 @@ def _empty_gender_stats():
         'max_marks': 0, 'min_marks': 999, 'total_marks_sum': 0,
         'buckets': {'< 33': 0, '33-44.9': 0, '45-59.9': 0, '60-74.9': 0, '75-89.9': 0, '90-100': 0},
         'grades': {g: 0 for g in WEIGHTS},
-        'pi_calc_count': 0
+        'pi_calc_count': 0,
+        # Percentage aggregation
+        'pct_all_sum': 0.0, 'pct_best5_sum': 0.0, 'pct_best5_excl_ai_sum': 0.0,
+        'pct_count': 0,
     }
 
 
@@ -170,6 +173,12 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
         is_absent = status in ('ABSENT', 'AB')
         
         pi_subs = student.get('pi_subjects', [])
+
+        # Get percentage values from student
+        pct_all = student.get('percentage_all_subjects', 0.0)
+        pct_b5 = student.get('percentage_best_5', 0.0)
+        pct_b5_excl = student.get('percentage_best_5_excl_ai', 0.0)
+
         for st in targets:
             st['registered'] += 1
             
@@ -213,6 +222,13 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
                 else:
                     st['buckets']['< 33'] += 1
 
+            # Accumulate percentage values
+            if status not in ('UFM',) and pct_all > 0:
+                st['pct_all_sum'] += pct_all
+                st['pct_best5_sum'] += pct_b5
+                st['pct_best5_excl_ai_sum'] += pct_b5_excl
+                st['pct_count'] += 1
+
     summary['total_students'] = len(students)
     if students:
         appeared_count = summary['total_passed'] + summary['total_comp'] + summary['total_essential_repeat']
@@ -233,6 +249,16 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
         
         if st['appeared'] > 0:
             st['pass_percentage'] = round((st['passed'] / st['appeared'] * 100), 2)
+
+        # Finalize percentage averages
+        if st.get('pct_count', 0) > 0:
+            st['avg_pct_all'] = round(st['pct_all_sum'] / st['pct_count'], 2)
+            st['avg_pct_best5'] = round(st['pct_best5_sum'] / st['pct_count'], 2)
+            st['avg_pct_best5_excl_ai'] = round(st['pct_best5_excl_ai_sum'] / st['pct_count'], 2)
+        else:
+            st['avg_pct_all'] = 0.0
+            st['avg_pct_best5'] = 0.0
+            st['avg_pct_best5_excl_ai'] = 0.0
 
     return {
         "school_summary": summary,
@@ -284,6 +310,7 @@ def aggregate_subject_wise(students_data, class_level=None):
         return {
         'registered': 0, 'absent': 0, 'appeared': 0, 'passed': 0, 'nxw': 0.0, 'fail': 0, 'pi_count': 0,
         'max_marks': 0, 'min_marks': 999, 'total_marks_sum': 0,
+        'min_marks_student': None,  # Track student with minimum marks for RED highlight
                 "grades": {g: 0 for g in WEIGHTS},
                 "buckets": {"90-100": 0, "75-89.9": 0, "60-74.9": 0, "45-59.9": 0, "33-44.9": 0, "< 33": 0}}
 
@@ -362,7 +389,21 @@ def aggregate_subject_wise(students_data, class_level=None):
                         b["max_marks"] = sub_marks
                     if sub_marks < b["min_marks"]:
                         b["min_marks"] = sub_marks
+                        b["min_marks_student"] = {
+                            'roll_no': student.get('roll_no'),
+                            'name': student.get('name'),
+                            'marks': sub_marks,
+                        }
                     b["total_marks_sum"] += sub_marks
+                elif has_marks and sub_marks == 0:
+                    # Mark of 0 is valid min only if appeared
+                    if sub_marks < b["min_marks"]:
+                        b["min_marks"] = sub_marks
+                        b["min_marks_student"] = {
+                            'roll_no': student.get('roll_no'),
+                            'name': student.get('name'),
+                            'marks': sub_marks,
+                        }
 
                 # Marks % buckets strictly check marks
                 if has_marks:
@@ -506,10 +547,21 @@ def get_failure_analysis(students, class_level="CLASS_X"):
             failed_subs = []
             for sub in student.get('subjects', []):
                 grade = str(sub.get('grade', '')).strip().upper()
-                if grade in FAIL_GR:
+                marks_str = str(sub.get('marks', '')).strip()
+                marks_val = int(marks_str) if marks_str.isdigit() else -1
+                # A subject is failed if grade is E/F/AB or marks < 33 (for derived grades)
+                is_failed_sub = grade in FAIL_GR
+                if not is_failed_sub and marks_val >= 0 and marks_val < 33:
+                    is_failed_sub = True
+                if is_failed_sub:
                     code = sub.get('subject_code', '???')
                     name = get_subject_name(class_level, code) or code
-                    failed_subs.append(f"{name}-{code} ({grade})")
+                    detail = f"{name}-{code} (Marks: {marks_val}" if marks_val >= 0 else f"{name}-{code} ({grade}"
+                    if grade:
+                        detail += f", Grade: {grade})"
+                    else:
+                        detail += ")"
+                    failed_subs.append(detail)
             results.append({
                 "roll_no": student.get('roll_no'),
                 "name": student.get('name'),

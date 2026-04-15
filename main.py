@@ -711,6 +711,9 @@ async def submit_contact(
 async def about_page(request: Request):
     return templates.TemplateResponse(request, "about.html", {})
 
+@app.get("/whats-new", response_class=HTMLResponse)
+async def whats_new_page(request: Request):
+    return templates.TemplateResponse(request, "whats_new.html", {})
 
 @app.get('/report/{class_level}', response_class=HTMLResponse)
 async def full_report_page(request: Request, class_level: str, db: Session = Depends(get_db)):

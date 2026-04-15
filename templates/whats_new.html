@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+{% block title %}What's New in 2026{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+    <h1><i class="bi bi-stars me-2" style="color:var(--warning)"></i>What's New - CBSE 2026 Format Update</h1>
+    <p class="subtitle">Important changes to the Result Analyser for the updated CBSE gazette file structure</p>
+</div>
+
+<!-- ── DISCLAIMER BANNER ── -->
+<div class="fade-in-up" style="
+    background: linear-gradient(135deg, rgba(239,68,68,0.08), rgba(245,158,11,0.08));
+    border: 2px solid rgba(239,68,68,0.3);
+    border-radius: 16px;
+    padding: 1.75rem 2rem;
+    margin-bottom: 2rem;
+">
+    <div style="display:flex;align-items:flex-start;gap:1rem">
+        <div style="
+            width:52px; height:52px; border-radius:50%;
+            background: rgba(239,68,68,0.12);
+            display:flex; align-items:center; justify-content:center;
+            flex-shrink:0; font-size:1.5rem; color:#ef4444;
+        ">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+        </div>
+        <div>
+            <h4 style="color:#ef4444; font-weight:800; margin-bottom:0.5rem; font-size:1.15rem">
+                ⚠️ DISCLAIMER - BETA RELEASE FOR 2026 FORMAT
+            </h4>
+            <p style="color:var(--text-primary); font-size:0.92rem; margin-bottom:0.75rem; line-height:1.7">
+                Starting from the <strong>CBSE Board Examination 2026</strong>, the Central Board of Secondary Education
+                (CBSE) has <strong>changed the structure of its official gazette text files</strong>.
+                Letter grade information (A1, A2, B1, etc.) has been removed, and only raw marks are now provided.
+            </p>
+            <p style="color:var(--text-primary); font-size:0.92rem; margin-bottom:0.75rem; line-height:1.7">
+                To maintain compatibility with the KVS Performance Index (PI) calculation system,
+                which relies on grade-based weightages,
+                <strong>this application now automatically derives grades from marks</strong> using the
+                standard CBSE conversion table shown below. Since this is a <strong>newly implemented feature</strong>
+                in response to the changed file structure, the modifications in the software
+                <strong>have not yet been rigorously tested</strong> across all edge-case scenarios.
+            </p>
+            <p style="
+                color:#ef4444; font-weight:700; font-size:0.95rem;
+                background: rgba(239,68,68,0.06); padding:0.75rem 1rem;
+                border-radius:8px; border-left:4px solid #ef4444;
+                line-height:1.6;
+            ">
+                <i class="bi bi-shield-exclamation me-1"></i>
+                Users are strongly advised to <strong>cross-verify all PI values, grade distributions, and percentage
+                    calculations</strong> against manual calculations before using them for official KVS reporting.
+                The developers are not responsible for any discrepancies that may arise from this automated grade
+                derivation.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- ── WHAT CHANGED ── -->
+<div class="glass-card-static mb-4 fade-in-up">
+    <h5 style="font-weight:700; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem">
+        <i class="bi bi-file-diff" style="color:var(--primary-light); font-size:1.4rem"></i>
+        What Changed in the CBSE 2026 Gazette File?
+    </h5>
+    <div class="table-responsive">
+        <table class="table table-dark-custom mb-0">
+            <thead>
+                <tr>
+                    <th style="width:50px">#</th>
+                    <th>Aspect</th>
+                    <th>Up to 2025 (Old)</th>
+                    <th>From 2026 (New)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>1</td>
+                    <td style="font-weight:600">Marks Line Format</td>
+                    <td><code style="color:var(--accent)">091 A2 093 B1 091 A1 …</code><br><small
+                            class="text-secondary">Marks followed by Grade for each subject</small></td>
+                    <td><code style="color:var(--warning)">093 059 064 072 087 071</code><br><small
+                            class="text-secondary">Only marks, no grade codes</small></td>
+                </tr>
+                <tr>
+                    <td>2</td>
+                    <td style="font-weight:600">Grade Information</td>
+                    <td><span class="badge-custom badge-pass">Provided by CBSE</span></td>
+                    <td><span class="badge-custom badge-comp">Derived from Marks</span></td>
+                </tr>
+                <tr>
+                    <td>3</td>
+                    <td style="font-weight:600">PI Calculation Basis</td>
+                    <td>Direct Grade Weightage</td>
+                    <td>Grade Weightage via Marks → Grade Conversion</td>
+                </tr>
+                <tr>
+                    <td>4</td>
+                    <td style="font-weight:600">File Detection</td>
+                    <td>N/A</td>
+                    <td><span class="badge-custom badge-pass">Auto-detected</span> by parser</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── GRADE CONVERSION TABLE ── -->
+<div class="glass-card-static mb-4 fade-in-up">
+    <h5 style="font-weight:700; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem">
+        <i class="bi bi-arrow-left-right" style="color:var(--accent); font-size:1.3rem"></i>
+        CBSE Marks → Grade Conversion Table (Used for 2026 Files)
+    </h5>
+    <p class="text-secondary mb-3" style="font-size:0.88rem">
+        When a 2026-format file is uploaded, the following standard CBSE conversion table is used to
+        derive grade codes from raw marks.
+    </p>
+    <div class="table-responsive">
+        <table class="table table-dark-custom mb-0">
+            <thead>
+                <tr>
+                    <th>Marks Range</th>
+                    <th>Grade</th>
+                    <th>PI Weight</th>
+                    <th>Classification</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="background:rgba(16,185,129,0.06)">
+                    <td style="font-weight:700">91 – 100</td>
+                    <td><span class="subj-grade subj-grade-a1"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">A1</span></td>
+                    <td style="font-weight:700; color:var(--success)">8</td>
+                    <td>Outstanding</td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700">81 – 90</td>
+                    <td><span class="subj-grade subj-grade-a2"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">A2</span></td>
+                    <td style="font-weight:700; color:var(--accent)">7</td>
+                    <td>Excellent</td>
+                </tr>
+                <tr style="background:rgba(99,102,241,0.04)">
+                    <td style="font-weight:700">71 – 80</td>
+                    <td><span class="subj-grade subj-grade-b1"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">B1</span></td>
+                    <td style="font-weight:700; color:var(--primary-light)">6</td>
+                    <td>Very Good</td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700">61 – 70</td>
+                    <td><span class="subj-grade subj-grade-b2"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">B2</span></td>
+                    <td style="font-weight:700; color:var(--primary-light)">5</td>
+                    <td>Good</td>
+                </tr>
+                <tr style="background:rgba(245,158,11,0.04)">
+                    <td style="font-weight:700">51 – 60</td>
+                    <td><span class="subj-grade subj-grade-c1"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">C1</span></td>
+                    <td style="font-weight:700; color:var(--warning)">4</td>
+                    <td>Above Average</td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700">41 – 50</td>
+                    <td><span class="subj-grade subj-grade-c2"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">C2</span></td>
+                    <td style="font-weight:700; color:var(--warning)">3</td>
+                    <td>Average</td>
+                </tr>
+                <tr style="background:rgba(249,115,22,0.04)">
+                    <td style="font-weight:700">33 – 40</td>
+                    <td><span class="subj-grade subj-grade-d"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">D1</span></td>
+                    <td style="font-weight:700; color:#f97316">2</td>
+                    <td>Below Average</td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700">21 – 32</td>
+                    <td><span class="subj-grade subj-grade-d"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">D2</span></td>
+                    <td style="font-weight:700; color:#f97316">1</td>
+                    <td>Needs Improvement</td>
+                </tr>
+                <tr style="background:rgba(239,68,68,0.04)">
+                    <td style="font-weight:700">0 – 20</td>
+                    <td><span class="subj-grade subj-grade-e"
+                            style="padding:0.25rem 0.6rem; border-radius:6px; font-weight:700">E</span></td>
+                    <td style="font-weight:700; color:var(--danger)">0</td>
+                    <td>Failed</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── NEW FEATURES ── -->
+<div class="glass-card-static mb-4 fade-in-up">
+    <h5 style="font-weight:700; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem">
+        <i class="bi bi-rocket-takeoff" style="color:var(--success); font-size:1.3rem"></i>
+        New Features Added in This Update
+    </h5>
+
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:1rem">
+        <!-- Feature 1 -->
+        <div
+            style="background:var(--table-header-bg); border:1px solid var(--glass-border); border-radius:12px; padding:1.25rem">
+            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem">
+                <div
+                    style="width:36px; height:36px; border-radius:10px; background:rgba(99,102,241,0.12); display:flex; align-items:center; justify-content:center; color:var(--primary-light); font-size:1.1rem">
+                    <i class="bi bi-magic"></i>
+                </div>
+                <h6 style="margin:0; font-weight:700; font-size:0.95rem">Auto-Detect File Format</h6>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                The parser automatically identifies whether the uploaded gazette file is in the 2025 format
+                (marks + grades) or 2026 format (marks only). No manual selection needed.
+            </p>
+        </div>
+
+        <!-- Feature 2 -->
+        <div
+            style="background:var(--table-header-bg); border:1px solid var(--glass-border); border-radius:12px; padding:1.25rem">
+            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem">
+                <div
+                    style="width:36px; height:36px; border-radius:10px; background:rgba(16,185,129,0.12); display:flex; align-items:center; justify-content:center; color:var(--success); font-size:1.1rem">
+                    <i class="bi bi-arrow-left-right"></i>
+                </div>
+                <h6 style="margin:0; font-weight:700; font-size:0.95rem">Grade Derivation from Marks</h6>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                For 2026 files, grades are derived from marks using the standard CBSE conversion table.
+                All PI calculations, grade distributions, and analysis continue to function as before.
+            </p>
+        </div>
+
+        <!-- Feature 3 -->
+        <div
+            style="background:var(--table-header-bg); border:1px solid var(--glass-border); border-radius:12px; padding:1.25rem">
+            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem">
+                <div
+                    style="width:36px; height:36px; border-radius:10px; background:rgba(245,158,11,0.12); display:flex; align-items:center; justify-content:center; color:var(--warning); font-size:1.1rem">
+                    <i class="bi bi-percent"></i>
+                </div>
+                <h6 style="margin:0; font-weight:700; font-size:0.95rem">New Percentage Columns</h6>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                Three new percentage columns are now available across all reports:<br>
+                <strong>% All 6 Subjects</strong> · <strong>% Best 5 Subjects</strong> · <strong>% Best 5 (excl.
+                    AI)</strong>
+            </p>
+        </div>
+
+        <!-- Feature 4 -->
+        <div
+            style="background:var(--table-header-bg); border:1px solid var(--glass-border); border-radius:12px; padding:1.25rem">
+            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem">
+                <div
+                    style="width:36px; height:36px; border-radius:10px; background:rgba(239,68,68,0.12); display:flex; align-items:center; justify-content:center; color:var(--danger); font-size:1.1rem">
+                    <i class="bi bi-exclamation-triangle"></i>
+                </div>
+                <h6 style="margin:0; font-weight:700; font-size:0.95rem">Minimum Marks Highlighting</h6>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                The minimum marks in each subject are now highlighted in <strong style="color:#ef4444">RED</strong>
+                across the Subject Analysis page and in exported Excel reports. Hover to see the student details.
+            </p>
+        </div>
+
+        <!-- Feature 5 -->
+        <div
+            style="background:var(--table-header-bg); border:1px solid var(--glass-border); border-radius:12px; padding:1.25rem">
+            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem">
+                <div
+                    style="width:36px; height:36px; border-radius:10px; background:rgba(34,211,238,0.12); display:flex; align-items:center; justify-content:center; color:var(--accent); font-size:1.1rem">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <h6 style="margin:0; font-weight:700; font-size:0.95rem">Full Backward Compatibility</h6>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                Uploading a 2025-format gazette file (with grades) continues to work exactly as before.
+                No changes needed from the user's side. The system handles both formats seamlessly.
+            </p>
+        </div>
+
+        <!-- Feature 6 -->
+        <div
+            style="background:var(--table-header-bg); border:1px solid var(--glass-border); border-radius:12px; padding:1.25rem">
+            <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem">
+                <div
+                    style="width:36px; height:36px; border-radius:10px; background:rgba(99,102,241,0.12); display:flex; align-items:center; justify-content:center; color:var(--primary-light); font-size:1.1rem">
+                    <i class="bi bi-file-earmark-excel"></i>
+                </div>
+                <h6 style="margin:0; font-weight:700; font-size:0.95rem">Enhanced Excel Exports</h6>
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                Excel exports now include the new percentage columns and PI values per student.
+                Minimum marks are highlighted in red font for quick identification.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- ── PI FORMULA REMINDER ── -->
+<div class="glass-card-static mb-4 fade-in-up">
+    <h5 style="font-weight:700; margin-bottom:1rem; display:flex; align-items:center; gap:0.5rem">
+        <i class="bi bi-calculator" style="color:var(--primary-light); font-size:1.3rem"></i>
+        KVS Performance Index (PI) Formula
+    </h5>
+    <div style="
+        background: var(--table-header-bg); border:1px solid var(--glass-border);
+        border-radius:12px; padding:1.5rem; text-align:center;
+    ">
+        <p style="font-size:1.1rem; font-weight:600; color:var(--text-primary); margin-bottom:0.5rem">
+            PI = ( Σ (N × W) / (Total Students × 8) ) × 100
+        </p>
+        <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.7">
+            Where <strong>N</strong> = Number of students in each grade,
+            <strong>W</strong> = Weightage of that grade (A1=8, A2=7, ... E=0),
+            and <strong>8</strong> = Maximum possible weightage (A1).
+            <br>For 2026 files, grades are derived from marks before applying this formula.
+        </p>
+    </div>
+</div>
+
+<!-- ── CONTACT ── -->
+<div class="glass-card-static mb-4 fade-in-up"
+    style="border: 1px solid rgba(99,102,241,0.2); background: rgba(99,102,241,0.03)">
+    <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap">
+        <div style="
+            width:48px; height:48px; border-radius:50%;
+            background: rgba(99,102,241,0.12);
+            display:flex; align-items:center; justify-content:center;
+            font-size:1.3rem; color:var(--primary-light); flex-shrink:0;
+        ">
+            <i class="bi bi-chat-dots"></i>
+        </div>
+        <div style="flex:1">
+            <h6 style="font-weight:700; margin-bottom:0.25rem">Found an Issue?</h6>
+            <p style="font-size:0.88rem; color:var(--text-secondary); margin:0; line-height:1.6">
+                If you notice any discrepancies in the PI calculation, grade derivation, or percentage values
+                with the new 2026 format, please report it immediately via the
+                <a href="/contact" style="color:var(--primary-light); font-weight:600">Contact Us</a> page.
+                Your feedback helps us improve the system for all KVS schools.
+            </p>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

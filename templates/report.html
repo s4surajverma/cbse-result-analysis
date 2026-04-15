@@ -55,11 +55,13 @@
                 <th colspan="4">No. of Students</th>
                 <th rowspan="2">Pass%</th>
                 <th rowspan="2">P.I.</th>
+                <th colspan="3">Avg. % of Students</th>
                 <th colspan="6">Students Marks % Between</th>
                 <th colspan="9">Grades (5 Main Academic Subjects)</th>
             </tr>
             <tr>
                 <th>App</th><th>Pass</th><th>Comp</th><th>E.R.</th>
+                <th>All 6</th><th>Best 5</th><th>B5 excl AI</th>
                 <th>90+</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th>
                 <th>A1</th><th>A2</th><th>B1</th><th>B2</th><th>C1</th><th>C2</th><th>D1</th><th>D2</th><th>E</th>
             </tr>
@@ -77,6 +79,9 @@
                 <td>{% if group_name == 'Total' %}{{ summary.total_fail + summary.total_essential_repeat }}{% else %}{{ s.fail }}{% endif %}</td>
                 <td><strong>{% if group_name == 'Total' %}{{ summary.pass_percentage|format_number }}{% else %}{{ s.pass_percentage|format_number }}{% endif %}%</strong></td>
                 <td>{% if group_name == 'Total' %}{{ summary.average_pi|format_number }}{% else %}{{ s.average_pi|format_number }}{% endif %}</td>
+                <td>{{ s.avg_pct_all|default(0)|format_number }}%</td>
+                <td>{{ s.avg_pct_best5|default(0)|format_number }}%</td>
+                <td>{{ s.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
                 <td>{{ s.buckets['90-100'] }}</td><td>{{ s.buckets['75-89.9'] }}</td><td>{{ s.buckets['60-74.9'] }}</td><td>{{ s.buckets['45-59.9'] }}</td><td>{{ s.buckets['33-44.9'] }}</td><td>{{ s.buckets['< 33']|default(0, true) }}</td>
                 {% if group_name == 'Total' %}
                 {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
@@ -134,7 +139,7 @@
     <div class="section-title">2. Subject-wise Analysis</div>
     <table class="table table-sm table-bordered text-center">
         <thead>
-            <tr><th>Code</th><th>Subject Name</th><th>App</th><th>Pass</th><th>Pass %</th><th>PI</th><th>90-100</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th></tr>
+            <tr><th>Code</th><th>Subject Name</th><th>App</th><th>Pass</th><th>Pass %</th><th>PI</th><th>Max</th><th style="color:red">Min</th><th>Avg</th><th>90-100</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th></tr>
         </thead>
         <tbody>
             {% for code, data in subject_summary.items() | sort %}
@@ -146,6 +151,9 @@
                 <td>{{ t.passed|default(0) }}</td>
                 <td>{{ t.pass_percentage|default(0)|format_number }}%</td>
                 <td>{{ t.average_pi|default(0)|format_number }}</td>
+                <td>{{ t.max_marks|default(0) }}</td>
+                <td style="color:red;font-weight:bold">{{ t.min_marks|default(0) }}{% if t.min_marks_student %} ({{ t.min_marks_student.name }}){% endif %}</td>
+                <td>{{ t.avg_marks|default(0)|format_number }}</td>
                 <td>{{ t.buckets['90-100']|default(0) if t.buckets is defined else 0 }}</td>
                 <td>{{ t.buckets['75-89.9']|default(0) if t.buckets is defined else 0 }}</td>
                 <td>{{ t.buckets['60-74.9']|default(0) if t.buckets is defined else 0 }}</td>

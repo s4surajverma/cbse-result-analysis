@@ -1,13 +1,80 @@
 """
 CBSE Result Parser - Ported from parser/cbse_parser.py
 Parses CBSE gazette text files into structured student records.
+Supports both 2025 format (marks + grades) and 2026 format (marks only).
 """
 import re
+
+
+# ── CBSE Standard Marks-to-Grade Conversion Table ──────────────────────
+def marks_to_grade(marks):
+    """
+    Convert numeric marks to CBSE grade using the standard conversion table.
+    Used for 2026 format where grades are not present in the gazette file.
+    """
+    try:
+        m = int(marks)
+    except (ValueError, TypeError):
+        return ""
+    if m >= 91:
+        return "A1"
+    elif m >= 81:
+        return "A2"
+    elif m >= 71:
+        return "B1"
+    elif m >= 61:
+        return "B2"
+    elif m >= 51:
+        return "C1"
+    elif m >= 41:
+        return "C2"
+    elif m >= 33:
+        return "D1"
+    elif m >= 21:
+        return "D2"
+    else:
+        return "E"
+
+
+def _detect_marks_line_format(tokens, num_subject_codes):
+    """
+    Detect whether the marks line is in 2025 format (marks + grades) or
+    2026 format (marks only).
+
+    2025: tokens alternate — digit, alpha, digit, alpha, ...
+          Token count ≈ 2 × num_subject_codes
+    2026: tokens are all numeric
+          Token count ≈ 1 × num_subject_codes
+
+    Returns: '2025' or '2026'
+    """
+    if not tokens or num_subject_codes == 0:
+        return '2025'  # default fallback
+
+    # Count how many tokens are purely numeric
+    numeric_count = sum(1 for t in tokens if t.isdigit())
+
+    # If ALL tokens are numeric -> 2026 format (marks only)
+    if numeric_count == len(tokens):
+        return '2026'
+
+    # If roughly half are numeric and half are alpha -> 2025 format (marks + grades)
+    # Also handle cases where there might be trailing tokens
+    alpha_count = len(tokens) - numeric_count
+    if alpha_count >= num_subject_codes * 0.5:
+        return '2025'
+
+    # Default: if most tokens are numeric, assume 2026
+    if numeric_count >= len(tokens) * 0.8:
+        return '2026'
+
+    return '2025'
 
 
 def parse_cbse_file_content(content: str):
     """
     Parses CBSE gazette text content based on strict positional and line-match rules.
+    Auto-detects 2025 (marks+grades) vs 2026 (marks-only) format.
 
     Args:
         content (str): Text content of the gazette file.
@@ -22,6 +89,7 @@ def parse_cbse_file_content(content: str):
     meta_school_name = None
     current_school_code = None
     current_school_name = None
+    detected_format = None  # Will be set to '2025' or '2026'
 
     exam_year_pattern = re.compile(r"EXAMINATION.*?-.*?(\d{4})", re.IGNORECASE)
     school_line_pattern = re.compile(r"^SCHOOL.*?(\d+)\s+(.*)", re.IGNORECASE)
@@ -143,28 +211,57 @@ def parse_cbse_file_content(content: str):
         # If marks line was successfully found and appears to have tokens
         if marks_line:
             m_tokens = marks_line.split()
-            k = 0
-            for idx in range(len(subject_codes)):
-                if k + 1 < len(m_tokens):
-                    student_subjects.append({
-                        "subject_code": subject_codes[idx],
-                        "marks": m_tokens[k],
-                        "grade": m_tokens[k + 1]
-                    })
-                    k += 2
-                else:
-                    student_subjects.append({
-                        "subject_code": subject_codes[idx],
-                        "marks": "",
-                        "grade": ""
-                    })
+
+            # Auto-detect format from the first student's marks line
+            if detected_format is None:
+                detected_format = _detect_marks_line_format(m_tokens, len(subject_codes))
+
+            if detected_format == '2026':
+                # ── 2026 Format: marks only, one token per subject ──
+                for idx in range(len(subject_codes)):
+                    if idx < len(m_tokens):
+                        marks_val = m_tokens[idx]
+                        derived_grade = marks_to_grade(marks_val) if marks_val.isdigit() else ""
+                        student_subjects.append({
+                            "subject_code": subject_codes[idx],
+                            "marks": marks_val,
+                            "grade": derived_grade,
+                            "grade_derived": True
+                        })
+                    else:
+                        student_subjects.append({
+                            "subject_code": subject_codes[idx],
+                            "marks": "",
+                            "grade": "",
+                            "grade_derived": True
+                        })
+            else:
+                # ── 2025 Format: marks + grade pairs ──
+                k = 0
+                for idx in range(len(subject_codes)):
+                    if k + 1 < len(m_tokens):
+                        student_subjects.append({
+                            "subject_code": subject_codes[idx],
+                            "marks": m_tokens[k],
+                            "grade": m_tokens[k + 1],
+                            "grade_derived": False
+                        })
+                        k += 2
+                    else:
+                        student_subjects.append({
+                            "subject_code": subject_codes[idx],
+                            "marks": "",
+                            "grade": "",
+                            "grade_derived": False
+                        })
         else:
             # UFM or no marks line found, append blanks
             for code in subject_codes:
                 student_subjects.append({
                     "subject_code": code,
                     "marks": "",
-                    "grade": ""
+                    "grade": "",
+                    "grade_derived": detected_format == '2026' if detected_format else False
                 })
 
         # Post-processing: If status is not explicitly printed as a known status,
@@ -207,9 +304,14 @@ def parse_cbse_file_content(content: str):
 
         i += 1
 
+    # Default format if never detected (e.g., no students)
+    if detected_format is None:
+        detected_format = '2025'
+
     metadata = {
         "exam_year": meta_exam_year,
         "school_code": meta_school_code,
         "school_name": meta_school_name,
+        "format_version": detected_format,
     }
     return students, metadata

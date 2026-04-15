@@ -725,6 +725,40 @@ footer p {
 .fade-in-up:nth-child(4) { animation-delay: 0.2s; }
 .fade-in-up:nth-child(5) { animation-delay: 0.25s; }
 
+/* ── What's New 2026 — Blinking Nav Link ──────────────────── */
+@keyframes navPulseGlow {
+    0%, 100% {
+        background: linear-gradient(135deg, #f59e0b, #ef4444);
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.5), 0 0 20px rgba(239, 68, 68, 0.3);
+        transform: scale(1);
+    }
+    50% {
+        background: linear-gradient(135deg, #ef4444, #ec4899);
+        box-shadow: 0 0 14px rgba(239, 68, 68, 0.7), 0 0 30px rgba(236, 72, 153, 0.4);
+        transform: scale(1.04);
+    }
+}
+
+.nav-link-whatsnew {
+    background: linear-gradient(135deg, #f59e0b, #ef4444) !important;
+    color: #fff !important;
+    font-weight: 700 !important;
+    border-radius: 8px !important;
+    padding: 0.35rem 0.85rem !important;
+    animation: navPulseGlow 2s ease-in-out infinite !important;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.nav-link-whatsnew:hover {
+    animation-play-state: paused !important;
+    background: linear-gradient(135deg, #dc2626, #be123c) !important;
+    box-shadow: 0 0 20px rgba(220, 38, 38, 0.6) !important;
+    transform: scale(1.06) !important;
+    color: #fff !important;
+}
+
 /* ── Scrollbar ─────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg-dark); }

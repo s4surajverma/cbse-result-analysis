@@ -221,14 +221,24 @@ def _create_formatted_student_df(students, main_class):
             # This is standard for Class X/XII results usually
             pct = (total / 500) * 100
             
+        s_pct_all = student.get('percentage_all_subjects', 0.0)
+        s_pct_b5 = student.get('percentage_best_5', 0.0)
+        s_pct_b5_excl = student.get('percentage_best_5_excl_ai', 0.0)
+        
         # Store as decimal for Excel (e.g. 95% -> 0.95)
         # Note: If pct is e.g. 95.2, we want 0.952
         if pct > 1.0: 
             row['Percentage'] = pct / 100.0
         else:
             row['Percentage'] = pct
+        
+        # New Percentage Columns
+        row['% All 6'] = s_pct_all / 100.0 if s_pct_all > 1.0 else s_pct_all
+        row['% Best 5'] = s_pct_b5 / 100.0 if s_pct_b5 > 1.0 else s_pct_b5
+        row['% B5 excl AI'] = s_pct_b5_excl / 100.0 if s_pct_b5_excl > 1.0 else s_pct_b5_excl
             
         row['Total Marks'] = total
+        row['PI'] = student.get('pi_value', 0.0)
         rows.append(row)
         
     # Define Column Order
@@ -241,7 +251,7 @@ def _create_formatted_student_df(students, main_class):
         idx = i + 1
         dyn_cols.extend([f"Subject {idx}", f"Marks_{idx}", f"Grade_{idx}"])
         
-    end_cols = ['Total Marks', 'Percentage']
+    end_cols = ['Total Marks', 'Percentage', '% All 6', '% Best 5', '% B5 excl AI', 'PI']
     
     final_cols = base_cols + dyn_cols + end_cols
     df = pd.DataFrame(rows)

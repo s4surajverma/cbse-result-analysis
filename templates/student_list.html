@@ -56,7 +56,9 @@
                     <th class="sort-header" onclick="sortTable('compact',3,'str')">Gender <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
                     <th>Result</th>
                     <th class="sort-header" onclick="sortTable('compact',5,'num')">Total <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('compact',6,'num')">Percentage <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',6,'num')">% All 6 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',7,'num')">% Best 5 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',8,'num')">% Best 5 (excl AI) <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
                     <th style="text-align:center">Action</th>
                 </tr>
             </thead>
@@ -73,10 +75,13 @@
                     </td>
                     <td style="font-weight:700;color:var(--accent)">{{ s.total_marks or 0 }}</td>
                     <td>
-                        {% set pct = ((s.total_marks or 0) / 5) %}
-                        <span class="pct-pill">
-                            {{ pct|format_number }}%
-                        </span>
+                        <span class="pct-pill">{{ s.percentage_all_subjects|default(0)|format_number }}%</span>
+                    </td>
+                    <td>
+                        <span class="pct-pill">{{ s.percentage_best_5|default(0)|format_number }}%</span>
+                    </td>
+                    <td>
+                        <span class="pct-pill">{{ s.percentage_best_5_excl_ai|default(0)|format_number }}%</span>
                     </td>
                     <td style="text-align:center">
                         <button class="btn-detailed-view" onclick="openStudentModal({{ loop.index0 }})">
@@ -105,7 +110,9 @@
                     <th>Gr</th>
                     {% endfor %}
                     <th class="sort-header" onclick="sortTable('full',23,'num')">Total <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('full',24,'num')">% <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',24,'num')">% All 6 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',25,'num')">% Best 5 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',26,'num')">% B5 (excl AI) <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
                     <th>PI</th>
                 </tr>
             </thead>
@@ -129,7 +136,9 @@
                     <td>—</td><td>—</td><td>—</td>
                     {% endfor %}
                     <td style="font-weight:700;color:var(--accent)">{{ s.total_marks or 0 }}</td>
-                    <td>{{ ((s.total_marks or 0) / 5)|format_number }}%</td>
+                    <td>{{ s.percentage_all_subjects|default(0)|format_number }}%</td>
+                    <td>{{ s.percentage_best_5|default(0)|format_number }}%</td>
+                    <td>{{ s.percentage_best_5_excl_ai|default(0)|format_number }}%</td>
                     <td>{{ s.pi_value|format_number or '—' }}</td>
                 </tr>
                 {% endfor %}
@@ -151,7 +160,7 @@
             </div>
         </div>
 
-        <div class="modal-stats-row">
+        <div class="modal-stats-row" style="flex-wrap:wrap">
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-calculator"></i></div>
                 <div class="stat-value-lg text-success-c" id="modalTotal">—</div>
@@ -159,8 +168,18 @@
             </div>
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-percent"></i></div>
-                <div class="stat-value-lg text-accent" id="modalPct">—</div>
-                <div class="stat-label-sm">Percentage</div>
+                <div class="stat-value-lg text-accent" id="modalPctAll">—</div>
+                <div class="stat-label-sm">% All 6 Sub</div>
+            </div>
+            <div class="modal-stat-card">
+                <div class="stat-icon-sm"><i class="bi bi-star"></i></div>
+                <div class="stat-value-lg text-primary-c" id="modalPctBest5">—</div>
+                <div class="stat-label-sm">% Best 5</div>
+            </div>
+            <div class="modal-stat-card">
+                <div class="stat-icon-sm"><i class="bi bi-exclude"></i></div>
+                <div class="stat-value-lg" id="modalPctBest5ExclAI" style="color:var(--warning)">—</div>
+                <div class="stat-label-sm">% Best 5 (excl AI)</div>
             </div>
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-trophy"></i></div>
@@ -338,8 +357,12 @@ function openStudentModal(idx) {
     document.getElementById('modalGender').textContent = s.gender === 'M' ? 'Boy' : 'Girl';
 
     const total = s.total_marks || 0;
-    const pct = (total / 5).toFixed(2);
-    document.getElementById('modalPct').textContent = pct + '%';
+    const pctAll = (s.percentage_all_subjects || 0).toFixed(2);
+    const pctB5 = (s.percentage_best_5 || 0).toFixed(2);
+    const pctB5ExclAI = (s.percentage_best_5_excl_ai || 0).toFixed(2);
+    document.getElementById('modalPctAll').textContent = pctAll + '%';
+    document.getElementById('modalPctBest5').textContent = pctB5 + '%';
+    document.getElementById('modalPctBest5ExclAI').textContent = pctB5ExclAI + '%';
     document.getElementById('modalRank').textContent = rankMap[idx] + ' / ' + totalStudents;
     document.getElementById('modalTotal').textContent = total;
 
