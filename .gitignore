@@ -8,6 +8,10 @@ __pycache__/
 *.sqlite3
 cbse_analyser.db
 
+# Local Files
+cbse_update_file_in_2026.TXT
+cbse_existing_file_upto_2025.TXT
+
 # Virtual Environments
 venv/
 env/
