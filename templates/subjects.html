@@ -19,7 +19,12 @@
         <h5 class="mb-0" style="font-weight:700">
             <i class="bi bi-journal-text me-2" style="color:var(--accent)"></i>{{ data.subject_name }} ({{ code }}) Analysis
         </h5>
-        <span class="badge bg-primary" style="font-size:0.85rem">{{ data.gender_breakdown.Total.appeared }} Students</span>
+        <div>
+            <button class="btn btn-sm btn-outline-info me-3" onclick="openDetailedView('{{ code }}', '{{ data.subject_name|replace("'", "\\'") }}')">
+                <i class="bi bi-table me-1"></i>Detailed View
+            </button>
+            <span class="badge bg-primary" style="font-size:0.85rem">{{ data.gender_breakdown.Total.appeared }} Students</span>
+        </div>
     </div>
 
     <div class="table-responsive">
@@ -79,6 +84,173 @@
     </div>
 </div>
 {% endfor %}
+
+<!-- Subject Detailed View Modal -->
+<div class="modal fade" id="subjectDetailModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content glass-card-static border-0 shadow-lg p-0" style="background: var(--bg-card);">
+      <div class="modal-header border-bottom border-secondary border-opacity-25 pb-3 px-4">
+        <h5 class="modal-title d-flex align-items-center flex-wrap" id="subjectDetailModalLabel" style="font-weight:700; color:var(--text-primary)">
+            <div><i class="bi bi-table me-2" style="color:var(--accent)"></i><span id="sdmSubjectName">Subject Details</span></div>
+            <span id="sdmTotalStudents" class="badge ms-3" style="background:var(--primary); font-size:0.8rem; font-weight:600;"></span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-0 pb-2">
+        <div id="sdmLoading" class="text-center py-5">
+            <div class="spinner-border text-info" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-secondary">Fetching student records...</p>
+        </div>
+        <div id="sdmError" class="alert alert-danger m-4 d-none">
+            <i class="bi bi-exclamation-triangle me-2"></i>Failed to load data.
+        </div>
+        <div class="d-none m-0" id="sdmTableContainer">
+            <div class="alert py-2 px-3 mx-4 mt-3 mb-0 d-flex align-items-center rounded-3 shadow-sm" style="font-size: 0.85rem; background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.2); color: var(--accent);">
+                <i class="bi bi-lightbulb-fill me-2 fs-6"></i> <strong>Tip:</strong> You can click on any column header to sort the data!
+            </div>
+            <div class="table-responsive mt-3">
+                <table class="table table-dark-custom table-hover table-borderless mb-0" id="sdmTable">
+                    <thead style="background: var(--table-header-bg);">
+                        <tr>
+                            <th class="sortable py-3 px-4 text-nowrap" onclick="sortTable(0, 'numeric')">Roll Number <i class="bi bi-arrow-down-up opacity-50 ms-1"></i></th>
+                            <th class="sortable py-3 px-4 text-nowrap" onclick="sortTable(1, 'text')">Student Name <i class="bi bi-arrow-down-up opacity-50 ms-1"></i></th>
+                            <th class="sortable py-3 px-4 text-nowrap" onclick="sortTable(2, 'text')">Category <i class="bi bi-arrow-down-up opacity-50 ms-1"></i></th>
+                            <th class="sortable py-3 px-4 text-nowrap" onclick="sortTable(3, 'numeric')">Marks <i class="bi bi-arrow-down-up opacity-50 ms-1"></i></th>
+                            <th class="sortable py-3 px-4 text-nowrap" onclick="sortTable(4, 'text')">Grade <i class="bi bi-arrow-down-up opacity-50 ms-1"></i></th>
+                            <th class="sortable py-3 px-4 text-nowrap" onclick="sortTable(5, 'text')">Status <i class="bi bi-arrow-down-up opacity-50 ms-1"></i></th>
+                        </tr>
+                    </thead>
+                    <tbody id="sdmTableBody" style="border-top: none;">
+                        <!-- Populated via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.sortable { cursor: pointer; user-select: none; transition: background-color 0.2s; white-space: nowrap; }
+.sortable:hover { background-color: var(--table-row-hover); }
+.modal-xl { max-width: 1140px; }
+#sdmTableBody tr td { padding: 12px 24px; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+
+</style>
+
+<script>
+let currentSortCol = -1;
+let currentSortDir = 'asc';
+let currentData = [];
+
+function openDetailedView(subjectCode, subjectName) {
+    const modal = new bootstrap.Modal(document.getElementById('subjectDetailModal'));
+    document.getElementById('sdmSubjectName').innerText = `${subjectName} (${subjectCode}) - Detailed View`;
+    document.getElementById('sdmLoading').classList.remove('d-none');
+    document.getElementById('sdmTableContainer').classList.add('d-none');
+    document.getElementById('sdmError').classList.add('d-none');
+    
+    // Reset sort state
+    currentSortCol = -1;
+    currentSortDir = 'asc';
+    
+    modal.show();
+
+    fetch(`/api/analysis/{{ class_level }}/subjects/${subjectCode}/students`)
+        .then(res => {
+            if (!res.ok) throw new Error('Network response was not ok');
+            return res.json();
+        })
+        .then(data => {
+            currentData = data;
+            document.getElementById('sdmLoading').classList.add('d-none');
+            document.getElementById('sdmTableContainer').classList.remove('d-none');
+            renderTableData();
+        })
+        .catch(err => {
+            console.error(err);
+            document.getElementById('sdmLoading').classList.add('d-none');
+            document.getElementById('sdmError').classList.remove('d-none');
+        });
+}
+
+function renderTableData() {
+    const tbody = document.getElementById('sdmTableBody');
+    const totalEl = document.getElementById('sdmTotalStudents');
+    tbody.innerHTML = '';
+    
+    if (!currentData || currentData.length === 0) {
+        totalEl.innerText = '0 Students';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-warning">No student records found for this subject.</td></tr>';
+        return;
+    }
+    
+    totalEl.innerText = `${currentData.length} Students`;
+    
+    currentData.forEach(student => {
+        let statusBadge = '';
+        const status = (student.status || '').toUpperCase();
+        if (status === 'PASS') statusBadge = `<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">PASS</span>`;
+        else if (status.includes('COMP')) statusBadge = `<span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">${student.status}</span>`;
+        else if (status === 'ABSENT' || status === 'AB' || status === 'ABST') statusBadge = `<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">ABST</span>`;
+        else statusBadge = `<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">${student.status}</span>`;
+        
+        let gradeBadge = student.grade;
+        if (student.grade === 'E') gradeBadge = `<span class="text-danger fw-bold">E</span>`;
+        
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${student.roll_no || ''}</td>
+            <td class="fw-bold">${student.name || ''}</td>
+            <td>${student.category || ''}</td>
+            <td>${student.marks !== '' ? student.marks : '-'}</td>
+            <td>${gradeBadge || '-'}</td>
+            <td>${statusBadge}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function sortTable(colIndex, type) {
+    if (!currentData || currentData.length === 0) return;
+    
+    if (currentSortCol === colIndex) {
+        currentSortDir = currentSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        currentSortCol = colIndex;
+        currentSortDir = 'asc';
+    }
+    
+    const keys = ['roll_no', 'name', 'category', 'marks', 'grade', 'status'];
+    const key = keys[colIndex];
+    
+    currentData.sort((a, b) => {
+        let valA = a[key] === null || a[key] === undefined ? '' : a[key];
+        let valB = b[key] === null || b[key] === undefined ? '' : b[key];
+        
+        if (type === 'numeric') {
+            valA = valA === '' || isNaN(Number(valA)) ? (currentSortDir === 'asc' ? Infinity : -Infinity) : Number(valA);
+            valB = valB === '' || isNaN(Number(valB)) ? (currentSortDir === 'asc' ? Infinity : -Infinity) : Number(valB);
+            
+            if (valA < valB) return currentSortDir === 'asc' ? -1 : 1;
+            if (valA > valB) return currentSortDir === 'asc' ? 1 : -1;
+            return 0;
+        } else {
+            valA = String(valA).toLowerCase();
+            valB = String(valB).toLowerCase();
+            
+            if (valA < valB) return currentSortDir === 'asc' ? -1 : 1;
+            if (valA > valB) return currentSortDir === 'asc' ? 1 : -1;
+            return 0;
+        }
+    });
+    
+    renderTableData();
+}
+</script>
 
 {% endif %}
 {% endblock %}

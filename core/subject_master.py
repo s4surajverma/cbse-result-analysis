@@ -6,7 +6,7 @@ CBSE_2025_SUBJECTS = {
     "CLASS_X": {
         "101": "English (Communicative)", "184": "English (Language and Literature)",
         "018": "French", "119": "Sanskrit (Communicative)", "122": "Sanskrit",
-        "003": "Urdu Course-A", "303": "Urdu Course-B",
+        "003": "Urdu Course-A", "303": "Urdu Course-B", "004": "Punjabi",
         "002": "Hindi Course-A", "085": "Hindi Course-B",
         "005": "Bengali", "006": "Tamil", "009": "Marathi", "010": "Gujarati",
         "011": "Manipuri", "017": "Tibetan", "020": "German", "021": "Russian",

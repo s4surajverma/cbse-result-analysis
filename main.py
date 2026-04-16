@@ -39,6 +39,7 @@ from core.aggregation import (
     get_failure_analysis,
     get_overall_toppers,
     get_subject_toppers,
+    get_subject_failures,
 )
 from core.calculation import calculate_batch_pi
 from core.excel_export import export_combined_report, export_to_excel
@@ -292,6 +293,28 @@ async def subjects_page(request: Request, class_level: str, db: Session = Depend
         },
     )
 
+@app.get("/api/analysis/{class_level}/subjects/{subject_code}/students")
+async def subject_students_api(request: Request, class_level: str, subject_code: str, db: Session = Depends(get_db)):
+    calculated = _get_calculated(request, db, class_level)
+    if not calculated:
+        return JSONResponse({"error": "No data available"}, status_code=404)
+    
+    results = []
+    for student in calculated:
+        for sub in student.get('subjects', []):
+            if str(sub.get('subject_code')) == subject_code:
+                results.append({
+                    "roll_no": student.get("roll_no"),
+                    "name": student.get("name"),
+                    "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
+                    "marks": sub.get("marks", ""),
+                    "grade": sub.get("grade", ""),
+                    "status": student.get("result_status", "")
+                })
+                break
+                
+    return JSONResponse(results)
+
 
 # Shift-wise analysis
 
@@ -340,7 +363,13 @@ async def failures_page(request: Request, class_level: str, db: Session = Depend
     if class_level not in ("CLASS_X", "CLASS_XII"):
         raise HTTPException(404)
     calculated = _get_calculated(request, db, class_level)
+    
+    # Get overall fail classification
     failures = get_failure_analysis(calculated, class_level) if calculated else []
+    
+    # Get subject-level fails across all students
+    subject_failures_sorted = get_subject_failures(calculated, class_level) if calculated else {}
+
     return templates.TemplateResponse(
         request,
         "failures.html",
@@ -348,6 +377,7 @@ async def failures_page(request: Request, class_level: str, db: Session = Depend
             "class_level": class_level,
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "failures": failures,
+            "subject_failures": subject_failures_sorted,
             "no_data": not calculated,
         },
     )

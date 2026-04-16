@@ -1112,6 +1112,7 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                     "Reg": stats.get('registered', stats.get('appeared', 0)),
                     "Absent": stats.get('absent', 0),
                     "Appeared": stats.get('appeared', 0),
+                    "Failed": stats.get('fail', 0),
                     "Passed": stats.get('passed', 0),
                     "Pass %": stats.get('pass_percentage', 0),
                     "Max Mrk": stats.get('max_marks', 0),
@@ -1133,7 +1134,7 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
             sheet_rows.append(row)
             
         df_sub = pd.DataFrame(sheet_rows)
-        cols = ["Category", "Reg", "Absent", "Appeared", "Passed", "Pass %",
+        cols = ["Category", "Reg", "Absent", "Appeared", "Failed", "Passed", "Pass %",
                 "Max Mrk", "Min Mrk", "Avg Mrk",
                 "90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33",
                 "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E", "NxW", "P.I."]
@@ -1170,8 +1171,8 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                     cell.border = THIN_BORDER
                     cell.alignment = CENTER if col_idx > 1 else LEFT_ALIGN
                     
-                    # Apply Number Format to Pass % (col 6), Avg Mrk (col 9), P.I. (last col)
-                    if col_idx in (6, 9, num_cols):
+                    # Apply Number Format to Pass % (col 7), Avg Mrk (col 10), P.I. (last col)
+                    if col_idx in (7, 10, num_cols):
                         _apply_number_format(cell, cell.value)
                         
                     if is_total:
@@ -1182,14 +1183,83 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                         if is_alt: cell.fill = ALT_ROW_FILL
                         
         ws.column_dimensions['A'].width = 12
-        for x in range(2, 7): ws.column_dimensions[get_column_letter(x)].width = 10
-        for x in range(7, 10): ws.column_dimensions[get_column_letter(x)].width = 10  # Max/Min/Avg
-        for x in range(10, 16): ws.column_dimensions[get_column_letter(x)].width = 8  # Buckets
-        for x in range(16, 25): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
-        ws.column_dimensions[get_column_letter(25)].width = 6   # NxW
-        ws.column_dimensions[get_column_letter(26)].width = 8   # P.I.
+        for x in range(2, 8): ws.column_dimensions[get_column_letter(x)].width = 10
+        for x in range(8, 11): ws.column_dimensions[get_column_letter(x)].width = 10  # Max/Min/Avg
+        for x in range(11, 17): ws.column_dimensions[get_column_letter(x)].width = 8  # Buckets
+        for x in range(17, 26): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
+        ws.column_dimensions[get_column_letter(26)].width = 6   # NxW
+        ws.column_dimensions[get_column_letter(27)].width = 8   # P.I.
         
         ws.freeze_panes = "A5"
+        
+        # Append Detailed Student Data Section for this Subject
+        current_max_row = ws.max_row
+        dt_start_row = current_max_row + 2
+        
+        # Calculate Total Students
+        subj_students = [s for s in (students or []) if any(str(sub.get('subject_code')) == code for sub in s.get('subjects', []))]
+        student_count = len(subj_students)
+        
+        ws.merge_cells(start_row=dt_start_row, start_column=1, end_row=dt_start_row, end_column=9)
+        cell = ws.cell(row=dt_start_row, column=1, value=f"STUDENT DETAILS: {s_name} [{code}] — Total Students: {student_count}")
+        cell.font = SUB_TITLE_FONT
+        
+        dt_start_row += 1
+        
+        # Write Headers with merged Name column (columns 3, 4, 5)
+        ws.cell(row=dt_start_row, column=1, value="S.No").font = HEADER_FONT
+        ws.cell(row=dt_start_row, column=1).fill = HEADER_FILL
+        ws.cell(row=dt_start_row, column=1).alignment = CENTER
+        ws.cell(row=dt_start_row, column=1).border = THIN_BORDER
+        
+        ws.cell(row=dt_start_row, column=2, value="Roll No").font = HEADER_FONT
+        ws.cell(row=dt_start_row, column=2).fill = HEADER_FILL
+        ws.cell(row=dt_start_row, column=2).alignment = CENTER
+        ws.cell(row=dt_start_row, column=2).border = THIN_BORDER
+        
+        ws.merge_cells(start_row=dt_start_row, start_column=3, end_row=dt_start_row, end_column=5)
+        name_cell = ws.cell(row=dt_start_row, column=3, value="Student Name")
+        name_cell.font = HEADER_FONT
+        name_cell.fill = HEADER_FILL
+        name_cell.alignment = CENTER
+        for cx in range(3, 6): ws.cell(row=dt_start_row, column=cx).border = THIN_BORDER
+        
+        remaining_headers = ["Category", "Marks", "Grade", "Status"]
+        for i, h in enumerate(remaining_headers):
+            c = 6 + i
+            hc = ws.cell(row=dt_start_row, column=c, value=h)
+            hc.font = HEADER_FONT
+            hc.fill = HEADER_FILL
+            hc.alignment = CENTER
+            hc.border = THIN_BORDER
+        
+        dt_start_row += 1
+        is_alt = False
+        
+        for s_no, student in enumerate(subj_students, 1):
+            sub_info = next((sub for sub in student.get('subjects', []) if str(sub.get('subject_code')) == code), {})
+            cat = "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls"
+            
+            ws.cell(row=dt_start_row, column=1, value=s_no).alignment = CENTER
+            ws.cell(row=dt_start_row, column=2, value=student.get("roll_no")).alignment = CENTER
+            
+            ws.merge_cells(start_row=dt_start_row, start_column=3, end_row=dt_start_row, end_column=5)
+            ws.cell(row=dt_start_row, column=3, value=student.get("name")).alignment = LEFT_ALIGN
+            
+            ws.cell(row=dt_start_row, column=6, value=cat).alignment = CENTER
+            ws.cell(row=dt_start_row, column=7, value=sub_info.get("marks", "")).alignment = CENTER
+            ws.cell(row=dt_start_row, column=8, value=sub_info.get("grade", "")).alignment = CENTER
+            ws.cell(row=dt_start_row, column=9, value=student.get("result_status", "")).alignment = CENTER
+            
+            for cx in range(1, 10):
+                cell_format = ws.cell(row=dt_start_row, column=cx)
+                cell_format.font = DATA_FONT
+                cell_format.border = THIN_BORDER
+                if is_alt: cell_format.fill = ALT_ROW_FILL
+                
+            is_alt = not is_alt
+            dt_start_row += 1
+
         
     # 3. Student Details
     df_stud = _create_formatted_student_df(students, main_class)
@@ -1283,6 +1353,10 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
 
     if failure_analysis_data:
         df_diag = pd.DataFrame(failure_analysis_data)
+        # Drop web-UI-only columns that are not needed in Excel export
+        for drop_col in ['status_category', 'failed_subject_list']:
+            if drop_col in df_diag.columns:
+                df_diag = df_diag.drop(columns=[drop_col])
         if not df_diag.empty:
             sheet_name = f"Failure_Analysis{sheet_suffix}"
             df_diag.to_excel(writer, sheet_name=sheet_name, index=False)

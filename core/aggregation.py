@@ -545,6 +545,7 @@ def get_failure_analysis(students, class_level="CLASS_X"):
     results = []
     for student in students:
         status = str(student.get('result_status', '')).upper()
+        # Strictly checking overall status
         is_target = any(ts in status for ts in TARGET_STATUSES)
         if is_target:
             failed_subs = []
@@ -556,6 +557,9 @@ def get_failure_analysis(students, class_level="CLASS_X"):
                 is_failed_sub = grade in FAIL_GR
                 if not is_failed_sub and marks_val >= 0 and marks_val < 33:
                     is_failed_sub = True
+                
+                # IMPORTANT: As discussed, AB/ABSENT shouldn't be counted as a 'failed subject'
+                # but legacy logic included it. I will keep it in overall for now per "earlier logics need not to be altered"
                 if is_failed_sub:
                     code = sub.get('subject_code', '???')
                     name = get_subject_name(class_level, code) or code
@@ -565,16 +569,61 @@ def get_failure_analysis(students, class_level="CLASS_X"):
                     else:
                         detail += ")"
                     failed_subs.append(detail)
+
+            # Classify status category for filtering
+            if "COMP" in status:
+                status_category = "Compartment"
+            else:
+                status_category = "Essential Repeat"
+
             results.append({
                 "roll_no": student.get('roll_no'),
                 "name": student.get('name'),
                 "section": student.get('section', ''),
                 "gender": student.get('gender', ''),
                 "result_status": status,
+                "status_category": status_category,
                 "failed_subjects": ", ".join(failed_subs),
             })
     return results
 
+def get_subject_failures(students, class_level="CLASS_X"):
+    FAIL_GR = ["E", "F"] # AB/ABSENT explicitly excluded from subject failures as per functional parity logic
+    
+    subject_failures = {}
+    for student in students:
+        for sub in student.get('subjects', []):
+            grade = str(sub.get('grade', '')).strip().upper()
+            marks_str = str(sub.get('marks', '')).strip()
+            marks_val = int(marks_str) if marks_str.isdigit() else -1
+            
+            # Absent students are not failures
+            if grade in ("AB", "ABSENT", "ABST"):
+                continue
+
+            is_failed_sub = grade in FAIL_GR
+            if not is_failed_sub and marks_str.isdigit() and marks_val >= 0 and marks_val < 33:
+                is_failed_sub = True
+                
+            if is_failed_sub:
+                code = sub.get('subject_code', '???')
+                if code not in subject_failures:
+                    subject_failures[code] = {
+                        "name": get_subject_name(class_level, code) or code,
+                        "code": code,
+                        "students": []
+                    }
+                subject_failures[code]["students"].append({
+                    "roll_no": student.get('roll_no'),
+                    "name": student.get('name'),
+                    "section": student.get('section', ''),
+                    "gender": student.get('gender', ''),
+                    "result_status": student.get('result_status', ''),
+                    "marks": marks_val,
+                    "grade": grade,
+                })
+                
+    return dict(sorted(subject_failures.items(), key=lambda x: x[1]["name"]))
 
 # ═════════════════════════════════════════════════════════════════════════
 # 7. TOPPERS — Overall
