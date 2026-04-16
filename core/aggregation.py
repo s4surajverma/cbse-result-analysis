@@ -21,8 +21,7 @@ def _empty_gender_stats():
         'buckets': {'< 33': 0, '33-44.9': 0, '45-59.9': 0, '60-74.9': 0, '75-89.9': 0, '90-100': 0},
         'grades': {g: 0 for g in WEIGHTS},
         'pi_calc_count': 0,
-        # Percentage aggregation
-        'pct_all_sum': 0.0, 'pct_best5_sum': 0.0, 'pct_best5_excl_ai_sum': 0.0,
+        'pct_sum': 0.0,
         'pct_count': 0,
     }
 
@@ -140,6 +139,8 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
     boys = _empty_gender_stats()
     girls = _empty_gender_stats()
     total = _empty_gender_stats()
+    
+    has_ai = False
 
     for student in students:
         status = str(student.get('result_status', '')).upper()
@@ -159,6 +160,13 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
             g = str(sub.get('grade', '')).upper().strip()
             if g in grade_counts:
                 grade_counts[g] += 1
+                
+        if not has_ai:
+            for sub in student.get('subjects', []):
+                code = str(sub.get('subject_code', '')).strip().zfill(3)
+                if code in ('417', '843'):
+                    has_ai = True
+                    break
 
         gender = student.get('gender', 'M').upper()
         targets = [total]
@@ -175,9 +183,7 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
         pi_subs = student.get('pi_subjects', [])
 
         # Get percentage values from student
-        pct_all = student.get('percentage_all_subjects', 0.0)
-        pct_b5 = student.get('percentage_best_5', 0.0)
-        pct_b5_excl = student.get('percentage_best_5_excl_ai', 0.0)
+        perc = student.get('percentage', 0.0)
 
         for st in targets:
             st['registered'] += 1
@@ -207,26 +213,21 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
                 # Everything else → E.R.
                 st['fail'] += 1
 
-            # Buckets based on percentage for standard students
+            # Buckets based on standard percentage for standard students
             if status not in ('UFM',):
-                if perc >= 90:
-                    st['buckets']['90-100'] += 1
-                elif perc >= 75:
-                    st['buckets']['75-89.9'] += 1
-                elif perc >= 60:
-                    st['buckets']['60-74.9'] += 1
-                elif perc >= 45:
-                    st['buckets']['45-59.9'] += 1
-                elif perc >= 33:
-                    st['buckets']['33-44.9'] += 1
-                else:
-                    st['buckets']['< 33'] += 1
+                def _add_to_bucket(bkt_dict, val):
+                    if val >= 90: bkt_dict['90-100'] += 1
+                    elif val >= 75: bkt_dict['75-89.9'] += 1
+                    elif val >= 60: bkt_dict['60-74.9'] += 1
+                    elif val >= 45: bkt_dict['45-59.9'] += 1
+                    elif val >= 33: bkt_dict['33-44.9'] += 1
+                    else: bkt_dict['< 33'] += 1
+                    
+                _add_to_bucket(st['buckets'], perc)
 
             # Accumulate percentage values
-            if status not in ('UFM',) and pct_all > 0:
-                st['pct_all_sum'] += pct_all
-                st['pct_best5_sum'] += pct_b5
-                st['pct_best5_excl_ai_sum'] += pct_b5_excl
+            if status not in ('UFM',) and perc > 0:
+                st['pct_sum'] += perc
                 st['pct_count'] += 1
 
     summary['total_students'] = len(students)
@@ -252,18 +253,15 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
 
         # Finalize percentage averages
         if st.get('pct_count', 0) > 0:
-            st['avg_pct_all'] = round(st['pct_all_sum'] / st['pct_count'], 2)
-            st['avg_pct_best5'] = round(st['pct_best5_sum'] / st['pct_count'], 2)
-            st['avg_pct_best5_excl_ai'] = round(st['pct_best5_excl_ai_sum'] / st['pct_count'], 2)
+            st['avg_pct'] = round(st['pct_sum'] / st['pct_count'], 2)
         else:
-            st['avg_pct_all'] = 0.0
-            st['avg_pct_best5'] = 0.0
-            st['avg_pct_best5_excl_ai'] = 0.0
+            st['avg_pct'] = 0.0
 
     return {
         "school_summary": summary,
         "grade_distribution": grade_counts,
         "gender_breakdown": {"M": boys, "F": girls, "Total": total},
+        "has_ai": has_ai,
     }
 
 
@@ -288,8 +286,7 @@ def aggregate_section_data(students):
 
         flags = _result_flags(s.get('result_status', ''))
         pi = s.get('pi_value', 0)
-        total_marks = s.get('total_marks', 0)
-        percentage = (total_marks / 500) * 100 if total_marks else 0
+        percentage = s.get('percentage', 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
         _update_groups(groups, flags, pi, student_grades, percentage)
 
@@ -469,8 +466,7 @@ def aggregate_shift_data(students):
         flags = _result_flags(s.get('result_status', ''))
         pi = float(s.get('pi_value', 0.0) or 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
-        total_marks = s.get('total_marks', 0)
-        percentage = (total_marks / 500) * 100 if total_marks else 0
+        percentage = s.get('percentage', 0.0)
         _update_groups(groups, flags, pi, student_grades, percentage)
 
     final = {}
@@ -522,8 +518,7 @@ def aggregate_stream_wise(students):
         flags = _result_flags(student.get('result_status', ''))
         pi = float(student.get('pi_value', 0.0) or 0.0)
         student_grades = [sub.get('grade', '') for sub in student.get('pi_subjects', student.get('subjects', [])) if sub.get('grade')]
-        total_marks = student.get('total_marks', 0)
-        percentage = (total_marks / 500) * 100 if total_marks else 0
+        percentage = student.get('percentage', 0.0)
         _update_groups(groups, flags, pi, student_grades, percentage)
 
     final = {}

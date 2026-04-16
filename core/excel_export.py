@@ -210,35 +210,26 @@ def _create_formatted_student_df(students, main_class):
                 row[col_mrk] = ""
                 row[col_grd] = ""
         
-        # Percentage Logic: Store as float (0.00 - 1.00) for Excel formatting
-        # If missing, calculate heuristic (Total / 500)
-        total = student.get('total_marks', 0)
-        pct = student.get('percentage', 0)
-        
-        # If pct is 0 or missing but we have total, calculate it
-        if (not pct or pct == 0) and total > 0:
-            # Assuming 5 main subjects * 100 = 500 total
-            # This is standard for Class X/XII results usually
-            pct = (total / 500) * 100
-            
-        s_pct_all = student.get('percentage_all_subjects', 0.0)
-        s_pct_b5 = student.get('percentage_best_5', 0.0)
-        s_pct_b5_excl = student.get('percentage_best_5_excl_ai', 0.0)
-        
-        # Store as decimal for Excel (e.g. 95% -> 0.95)
-        # Note: If pct is e.g. 95.2, we want 0.952
-        if pct > 1.0: 
-            row['Percentage'] = pct / 100.0
+        # Dynamically append metrics based on injected export_modes per dropdown calculation mode
+        export_modes = student.get('export_modes', {})
+        if export_modes:
+            for mode_label, metrics in export_modes.items():
+                row[f'[{mode_label}] Total Marks'] = metrics.get('total', 0)
+                
+                pct = metrics.get('pct', 0)
+                row[f'[{mode_label}] Percentage'] = pct / 100.0 if pct > 1.0 else pct
+                
+                row[f'[{mode_label}] PI'] = metrics.get('pi', 0.0)
         else:
-            row['Percentage'] = pct
-        
-        # New Percentage Columns
-        row['% All 6'] = s_pct_all / 100.0 if s_pct_all > 1.0 else s_pct_all
-        row['% Best 5'] = s_pct_b5 / 100.0 if s_pct_b5 > 1.0 else s_pct_b5
-        row['% B5 excl AI'] = s_pct_b5_excl / 100.0 if s_pct_b5_excl > 1.0 else s_pct_b5_excl
+            # Fallback
+            total = student.get('total_marks', 0)
+            pct = student.get('percentage', 0)
+            if (not pct or pct == 0) and total > 0: pct = (total / 500) * 100
+                
+            row['[Main 5 Subjects] Total Marks'] = total
+            row['[Main 5 Subjects] Percentage'] = pct / 100.0 if pct > 1.0 else pct
+            row['[Main 5 Subjects] PI'] = student.get('pi_value', 0.0)
             
-        row['Total Marks'] = total
-        row['PI'] = student.get('pi_value', 0.0)
         rows.append(row)
         
     # Define Column Order
@@ -251,8 +242,18 @@ def _create_formatted_student_df(students, main_class):
         idx = i + 1
         dyn_cols.extend([f"Subject {idx}", f"Marks_{idx}", f"Grade_{idx}"])
         
-    end_cols = ['Total Marks', 'Percentage', '% All 6', '% Best 5', '% B5 excl AI', 'PI']
-    
+    end_cols = []
+    if rows:
+        # Dynamically determine the metrics columns from the first constructed row
+        test_row = rows[0]
+        # We know any key starting with `[` and ending in `Total Marks`, `Percentage`, or `PI` is a metric column
+        # To preserve order, let's look at the students[0]['export_modes'] insertion order:
+        if isinstance(students, list) and len(students) > 0 and 'export_modes' in students[0]:
+            for mode_label in students[0]['export_modes'].keys():
+                end_cols.extend([f'[{mode_label}] Total Marks', f'[{mode_label}] Percentage', f'[{mode_label}] PI'])
+        else:
+            end_cols.extend(['[Main 5 Subjects] Total Marks', '[Main 5 Subjects] Percentage', '[Main 5 Subjects] PI'])
+            
     final_cols = base_cols + dyn_cols + end_cols
     df = pd.DataFrame(rows)
     
@@ -401,38 +402,46 @@ def _style_detail_sheet(ws, title, num_cols, class_label, exam_year="", school_n
         
         # Check if this identifies a Subject Group (e.g. "Subject 1")
         is_subject_slot = False
+        is_mode_slot = False
+        mode_name = ""
+        
         if h_val.startswith("Subject ") and h_val.split(" ")[-1].isdigit():
-            # Check next 2 cols
             if current_col + 2 <= num_cols:
                  next_1 = str(ws.cell(row=5, column=current_col+1).value)
                  next_2 = str(ws.cell(row=5, column=current_col+2).value)
                  if "Marks" in next_1 and "Grade" in next_2:
                      is_subject_slot = True
+                     
+        elif h_val.startswith("[") and "] " in h_val and "Total Marks" in h_val:
+            if current_col + 2 <= num_cols:
+                 next_1 = str(ws.cell(row=5, column=current_col+1).value)
+                 next_2 = str(ws.cell(row=5, column=current_col+2).value)
+                 extracted_mode = h_val.split("] ")[0][1:]
+                 if f"[{extracted_mode}] Percentage" in next_1 and f"[{extracted_mode}] PI" in next_2:
+                     is_mode_slot = True
+                     mode_name = extracted_mode
         
-        if is_subject_slot:
+        if is_subject_slot or is_mode_slot:
             # === MERGE GROUP ===
-            # Row 4 (Super Header): Merge 3 cols
             ws.merge_cells(start_row=4, start_column=current_col, end_row=4, end_column=current_col+2)
             
-            # Apply Style
+            # Apply Style to Super Header
             super_cell = ws.cell(row=4, column=current_col)
-            super_cell.value = h_val
+            super_cell.value = h_val if is_subject_slot else mode_name
             style_header_cell(super_cell)
-            
-             # Border for Merged Range
             style_range_border(ws, 4, current_col, 4, current_col + 2, HEADER_BORDER)
 
-            # Row 5 (Sub Headers): Rename
+            # Sub Headers: Rename
             sub1 = ws.cell(row=5, column=current_col)
-            sub1.value = "Subject"
+            sub1.value = "Subject" if is_subject_slot else "Total Marks"
             style_header_cell(sub1, fill=SUB_HEADER_FILL, font=SUB_HEADER_FONT)
             
             sub2 = ws.cell(row=5, column=current_col+1)
-            sub2.value = "Marks"
+            sub2.value = "Marks" if is_subject_slot else "Percentage"
             style_header_cell(sub2, fill=SUB_HEADER_FILL, font=SUB_HEADER_FONT)
             
             sub3 = ws.cell(row=5, column=current_col+2)
-            sub3.value = "Grade"
+            sub3.value = "Grade" if is_subject_slot else "PI"
             style_header_cell(sub3, fill=SUB_HEADER_FILL, font=SUB_HEADER_FONT)
             
             current_col += 3
@@ -548,7 +557,7 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
         ('H4:H5', 'Pass %'),
         ('I4:I5', 'P.I.'),
         ('J4:O4', 'Number of students securing\nMarks % between'),
-        ('P4:X4', 'Number of Grades\n(Considering 5 main subjects)'),
+        ('P4:X4', 'Number of Grades'),
     ]
     
     from openpyxl.utils.cell import range_boundaries
@@ -598,6 +607,12 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
         grades = item.get('grades', {})
         # Check if row is a "Total" row (e.g. "Class X Total", "Class XII Total", or just "Total")
         label_lower = item.get('label', '').lower()
+        if not label_lower:
+            # Spacer row
+            ws.row_dimensions[current_row].height = 6
+            current_row += 1
+            continue
+            
         is_total = 'total' in label_lower
         is_alt = i % 2 == 1
         
@@ -945,7 +960,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
                     stream_data=None, ro_data=None, toppers_data=None, sub_toppers_data=None,
                     students_90=None, students_a1=None, students_a1_main=None, students_a1_best5=None,
                     category_data=None, failure_analysis_data=None, shift_label=None,
-                    teacher_data=None, exam_year="", school_name=""):
+                    teacher_data=None, exam_year="", school_name="", kv_summary_rows=None):
 
     
     # Bundle into data dict
@@ -955,7 +970,8 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         'toppers_data': toppers_data, 'sub_toppers_data': sub_toppers_data,
         'students_90': students_90, 'students_a1': students_a1,
         'students_a1_main': students_a1_main, 'students_a1_best5': students_a1_best5,
-        'failure_analysis_data': failure_analysis_data, 'teacher_data': teacher_data
+        'failure_analysis_data': failure_analysis_data, 'teacher_data': teacher_data,
+        'kv_summary_rows': kv_summary_rows
     }
     
 
@@ -970,21 +986,37 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         workbook = writer.book
         
         # 1. School Summary (Single Class)
-        summary_data = kv_summary.get('school_summary', {})
-        breakdown = kv_summary.get('gender_breakdown', {})
-        
         school_rows = []
-        cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
-        for label, key in cats:
-            stats = breakdown.get(key, {})
-            row_data = stats.copy()
-            row_data['label'] = label
-            row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
-            school_rows.append(row_data)
-            
+        multi_rows = data.get('kv_summary_rows', [])
+        if not multi_rows:
+            # Fallback
+            multi_rows = [{"mode_label": "Main 5 Subjects", "kv_summary": kv_summary}]
         
-        sch_name_display = school_name if school_name else summary_data.get('school_name', '')
-        sch_code_display = f" [{summary_data.get('school_code', '')}]" if summary_data.get('school_code') else ""
+        sch_name_display = school_name
+        sch_code_display = ""
+        
+        for m_row in multi_rows:
+            m_label = m_row.get("mode_label", "Summary")
+            kv_sum = m_row.get('kv_summary', {})
+            if not kv_sum: continue
+            
+            summary_data = kv_sum.get('school_summary', {})
+            if not sch_name_display:
+                sch_name_display = summary_data.get('school_name', '')
+            if not sch_code_display and summary_data.get('school_code'):
+                sch_code_display = f" [{summary_data.get('school_code')}]"
+                
+            breakdown = kv_sum.get('gender_breakdown', {})
+            cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
+            for label, key in cats:
+                stats = breakdown.get(key, {})
+                row_data = stats.copy()
+                row_data['label'] = f"[{m_label}] {label}"
+                row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
+                school_rows.append(row_data)
+                
+            school_rows.append({"label": ""})
+            
         title = f"SCHOOL PROFICIENCY REPORT: {sch_name_display}{sch_code_display} - {class_name}{shift_suffix}"
 
         if exam_year:
@@ -1411,25 +1443,42 @@ def export_combined_report(output_path, data_x, data_xii, shift_label=None, exam
         summary_rows = []
         school_name = ""
         
-        # Helper to extract summary rows
-        def add_summary_rows(kv_sum, prefix):
+        # Helper to extract all modes from the data block
+        def add_summary_rows(data_block, prefix):
             nonlocal school_name
-            if not kv_sum: return
-            local_summary = kv_sum.get('school_summary', {})
-            if not school_name:
-                school_name = local_summary.get('school_name', '')
+            if not data_block: return
             
-            breakdown = kv_sum.get('gender_breakdown', {})
-            cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
-            for label, key in cats:
-                stats = breakdown.get(key, {})
-                row_data = stats.copy()
-                row_data['label'] = f"{prefix} {label}"
-                row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
-                summary_rows.append(row_data)
+            # The payload now has `kv_summary_rows` containing all modes
+            multi_rows = data_block.get('kv_summary_rows', [])
+            if not multi_rows:
+                # Fallback to standard
+                multi_rows = [{"mode_label": "Main 5 Subjects", "kv_summary": data_block.get('kv_summary', {})}]
+            
+            for m_row in multi_rows:
+                m_label = m_row.get("mode_label", "Summary")
+                kv_sum = m_row.get('kv_summary', {})
+                if not kv_sum: continue
+                
+                local_summary = kv_sum.get('school_summary', {})
+                if not school_name:
+                    school_name = local_summary.get('school_name', '')
+                
+                breakdown = kv_sum.get('gender_breakdown', {})
+                cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
+                
+                # Insert a standalone title row for the subset (handled in writer natively if we inject a dummy row, OR we just use label)
+                for label, key in cats:
+                    stats = breakdown.get(key, {})
+                    row_data = stats.copy()
+                    row_data['label'] = f"{prefix} [{m_label}] {label}"
+                    row_data['fail'] = stats.get('fail', 0) + stats.get('essential_repeat', 0)
+                    summary_rows.append(row_data)
+                
+                # Add a blank spacer dict to separate modes cleanly
+                summary_rows.append({"label": ""})
 
-        if data_x: add_summary_rows(data_x.get('kv_summary'), "Class X")
-        if data_xii: add_summary_rows(data_xii.get('kv_summary'), "Class XII")
+        if data_x: add_summary_rows(data_x, "Class X")
+        if data_xii: add_summary_rows(data_xii, "Class XII")
             
         shift_suffix = f" ({shift_label})" if shift_label and shift_label != "Select" else ""
         title = f"SCHOOL PROFICIENCY REPORT: {school_name or summary_rows[0].get('school_name', '') if summary_rows else ''}{shift_suffix}"

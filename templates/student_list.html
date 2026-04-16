@@ -35,6 +35,56 @@
             </span>
         </div>
         <div class="toolbar-right">
+            <div class="mode-selector d-flex align-items-center me-3" style="background: rgba(99,102,241,0.1); padding: 4px 12px; border-radius: 20px; border: 1px solid rgba(99,102,241,0.2);">
+                <i class="bi bi-calculator me-2" style="color: var(--primary-light);"></i>
+                <label class="me-2 mb-0" style="font-size:0.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px">Mode:</label>
+                <form id="calcModeForm" method="GET" style="margin:0;display:flex;align-items:center;">
+                    <select id="calcModeSelector" name="mode" class="form-select form-select-sm border-0 shadow-none me-2"
+                        style="width: auto; background-color: transparent; color: var(--primary-light); font-weight:700; cursor:pointer; padding-left:0;"
+                        onchange="handleModeChange(this)">
+                        <option value="main_5" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'main_5' %}selected{% endif %}>Main 5 Subjects</option>
+
+                        <option value="best_5" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'best_5' %}selected{% endif %}>Best 5 Subjects</option>
+                        {% if extra_subs %}
+                        <option value="_excl_spawn" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode.startswith('best_5_excl_') %}selected{% endif %}>Best 5 Subjects Excluding ▾</option>
+                        {% endif %}
+                    </select>
+    
+                    {% if extra_subs %}
+                    <select id="extraSubSelector" class="form-select form-select-sm border-0 shadow-none"
+                        style="width: auto; background-color: transparent; color: var(--accent); font-weight:700; cursor:pointer; padding-left:0; {% if not calc_mode.startswith('best_5_excl_') %}display:none;{% endif %}"
+                        onchange="submitExtraMode(this)">
+                        <option value="" style="background: var(--bg-card); color: var(--text-primary)">-- Select Subject --</option>
+                        {% for code, name in extra_subs %}
+                        <option value="best_5_excl_{{ code }}" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'best_5_excl_' ~ code %}selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
+                </form>
+                
+                <script>
+                function handleModeChange(selectEl) {
+                    if(selectEl.value === '_excl_spawn') {
+                        if(document.getElementById('extraSubSelector')) {
+                            document.getElementById('extraSubSelector').style.display = 'inline-block';
+                        }
+                    } else {
+                        if(document.getElementById('extraSubSelector')) {
+                            document.getElementById('extraSubSelector').style.display = 'none';
+                        }
+                        document.getElementById('calcModeForm').submit();
+                    }
+                }
+                function submitExtraMode(selectEl) {
+                    if(selectEl.value) {
+                        var form = document.getElementById('calcModeForm');
+                        document.getElementById('calcModeSelector').name = 'dummy';
+                        selectEl.name = 'mode';
+                        form.submit();
+                    }
+                }
+                </script>
+            </div>
             <div class="toggle-wrapper">
                 <span class="toggle-label">All Columns</span>
                 <label class="toggle-switch">
@@ -56,9 +106,7 @@
                     <th class="sort-header" onclick="sortTable('compact',3,'str')">Gender <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
                     <th>Result</th>
                     <th class="sort-header" onclick="sortTable('compact',5,'num')">Total <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('compact',6,'num')">% All 6 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('compact',7,'num')">% Best 5 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('compact',8,'num')">% Best 5 (excl AI) <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('compact',6,'num')">Avg. % <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
                     <th style="text-align:center">Action</th>
                 </tr>
             </thead>
@@ -75,13 +123,7 @@
                     </td>
                     <td style="font-weight:700;color:var(--accent)">{{ s.total_marks or 0 }}</td>
                     <td>
-                        <span class="pct-pill">{{ s.percentage_all_subjects|default(0)|format_number }}%</span>
-                    </td>
-                    <td>
-                        <span class="pct-pill">{{ s.percentage_best_5|default(0)|format_number }}%</span>
-                    </td>
-                    <td>
-                        <span class="pct-pill">{{ s.percentage_best_5_excl_ai|default(0)|format_number }}%</span>
+                        <span class="pct-pill">{{ s.percentage|default(0)|format_number }}%</span>
                     </td>
                     <td style="text-align:center">
                         <button class="btn-detailed-view" onclick="openStudentModal({{ loop.index0 }})">
@@ -110,9 +152,7 @@
                     <th>Gr</th>
                     {% endfor %}
                     <th class="sort-header" onclick="sortTable('full',23,'num')">Total <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('full',24,'num')">% All 6 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('full',25,'num')">% Best 5 <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
-                    <th class="sort-header" onclick="sortTable('full',26,'num')">% B5 (excl AI) <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
+                    <th class="sort-header" onclick="sortTable('full',24,'num')">Avg. % <span class="sort-icon"><i class="bi bi-caret-up-fill sort-up"></i><i class="bi bi-caret-down-fill sort-down"></i></span></th>
                     <th>PI</th>
                 </tr>
             </thead>
@@ -136,9 +176,7 @@
                     <td>—</td><td>—</td><td>—</td>
                     {% endfor %}
                     <td style="font-weight:700;color:var(--accent)">{{ s.total_marks or 0 }}</td>
-                    <td>{{ s.percentage_all_subjects|default(0)|format_number }}%</td>
-                    <td>{{ s.percentage_best_5|default(0)|format_number }}%</td>
-                    <td>{{ s.percentage_best_5_excl_ai|default(0)|format_number }}%</td>
+                    <td><span class="pct-pill">{{ s.percentage|default(0)|format_number }}%</span></td>
                     <td>{{ s.pi_value|format_number or '—' }}</td>
                 </tr>
                 {% endfor %}
@@ -168,18 +206,8 @@
             </div>
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-percent"></i></div>
-                <div class="stat-value-lg text-accent" id="modalPctAll">—</div>
-                <div class="stat-label-sm">% All 6 Sub</div>
-            </div>
-            <div class="modal-stat-card">
-                <div class="stat-icon-sm"><i class="bi bi-star"></i></div>
-                <div class="stat-value-lg text-primary-c" id="modalPctBest5">—</div>
-                <div class="stat-label-sm">% Best 5</div>
-            </div>
-            <div class="modal-stat-card">
-                <div class="stat-icon-sm"><i class="bi bi-exclude"></i></div>
-                <div class="stat-value-lg" id="modalPctBest5ExclAI" style="color:var(--warning)">—</div>
-                <div class="stat-label-sm">% Best 5 (excl AI)</div>
+                <div class="stat-value-lg text-primary-c" id="modalPctDyn">—</div>
+                <div class="stat-label-sm">Avg. % (Dyn)</div>
             </div>
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-trophy"></i></div>
@@ -281,6 +309,23 @@ function renumberRows(tableId) {
 }
 
 // ── Filters ──
+function updateCalcMode() {
+    const mode = document.getElementById('calcModeSelector')?.value || 'best5';
+    let dataKey = 'best5';
+    if (mode === 'all') dataKey = 'all';
+    if (mode === 'excl_ai') dataKey = 'excl';
+
+    document.querySelectorAll('.dyn-student-pct').forEach(el => {
+        const val = el.getAttribute(`data-${dataKey}`);
+        if (val) {
+            const num = parseFloat(val);
+            el.innerText = (isNaN(num) ? '0' : (num === Math.floor(num) ? num : num.toFixed(2))) + '%';
+        } else {
+            el.innerText = '0%';
+        }
+    });
+}
+
 function applyFilters() {
     const q = document.getElementById('studentSearch').value.toLowerCase();
     const resultVal = document.getElementById('resultFilter').value;
@@ -357,14 +402,14 @@ function openStudentModal(idx) {
     document.getElementById('modalGender').textContent = s.gender === 'M' ? 'Boy' : 'Girl';
 
     const total = s.total_marks || 0;
-    const pctAll = (s.percentage_all_subjects || 0).toFixed(2);
-    const pctB5 = (s.percentage_best_5 || 0).toFixed(2);
-    const pctB5ExclAI = (s.percentage_best_5_excl_ai || 0).toFixed(2);
-    document.getElementById('modalPctAll').textContent = pctAll + '%';
-    document.getElementById('modalPctBest5').textContent = pctB5 + '%';
-    document.getElementById('modalPctBest5ExclAI').textContent = pctB5ExclAI + '%';
-    document.getElementById('modalRank').textContent = rankMap[idx] + ' / ' + totalStudents;
     document.getElementById('modalTotal').textContent = total;
+
+    // Set dynamic percentage based on unified calculation
+    const val = s.percentage || 0;
+    
+    document.getElementById('modalPctDyn').textContent = (val || 0).toFixed(2) + '%';
+
+    document.getElementById('modalRank').textContent = rankMap[idx] + ' / ' + totalStudents;
 
     // Dynamic Main Result Badge
     const status = (s.result_status || 'UNKNOWN').toUpperCase();

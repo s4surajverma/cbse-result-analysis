@@ -112,7 +112,7 @@ def on_startup():
 # Helper - Enriched results from DB
 # ---------------------------------------------------------------------------
 
-def _get_calculated(request: Request, db: Session, class_level: str):
+def _get_calculated(request: Request, db: Session, class_level: str, calc_mode: str = "main_5"):
     session_id = request.session.get("session_id")
     if not session_id or session_id not in user_data:
         return None
@@ -133,7 +133,7 @@ def _get_calculated(request: Request, db: Session, class_level: str):
                 if m.stream: s["stream"] = m.stream
                 if m.gender: s["gender"] = m.gender
                 if m.name: s["name"] = m.name
-    return calculate_batch_pi(data, class_level)
+    return calculate_batch_pi(data, class_level, calc_mode)
 
 
 def _get_meta(request: Request):
@@ -202,6 +202,7 @@ async def combined_analysis_page(request: Request, db: Session = Depends(get_db)
             result[f'{key}_summary'] = kv_agg['school_summary']
             result[f'{key}_grade_dist'] = kv_agg['grade_distribution']
             result[f'{key}_gender'] = kv_agg['gender_breakdown']
+            result[f'{key}_has_ai'] = kv_agg.get('has_ai', False)
             if cls == 'CLASS_XII':
                 result['xii_streams'] = aggregate_stream_wise(calculated)
 
@@ -217,6 +218,39 @@ async def combined_analysis_page(request: Request, db: Session = Depends(get_db)
         return HTMLResponse(f"<pre>{traceback.format_exc()}</pre>", status_code=500)
 
 
+def _get_extra_subjects(request: Request, class_level: str):
+    session_id = request.session.get("session_id")
+    if not session_id or session_id not in user_data: return []
+    raw_data = user_data[session_id].get(class_level)
+    if not raw_data: return []
+
+    extra = set()
+    for s in raw_data:
+        subjects_list = s.get('subjects', [])
+        main_count = 0
+        
+        for sub in subjects_list:
+            code_str = str(sub.get('subject_code', '')).strip().zfill(3)
+            try: code_int = int(code_str)
+            except: code_int = 0
+            
+            is_main = True
+            if class_level == "CLASS_X":
+                if code_int >= 400: is_main = False
+            else:
+                if code_str == '048' or code_int >= 500: is_main = False
+                
+            if main_count >= 5:
+                is_main = False
+                
+            if is_main:
+                main_count += 1
+            else:
+                extra.add((code_str, get_subject_name(class_level, code_str) or code_str))
+    
+    return sorted(list(extra), key=lambda x: x[0])
+
+
 # Analysis - KV summary
 
 @app.get("/analysis/{class_level}", response_class=HTMLResponse)
@@ -224,7 +258,10 @@ async def analysis_page(request: Request, class_level: str, db: Session = Depend
     if class_level not in ("CLASS_X", "CLASS_XII"):
         raise HTTPException(404, "Invalid class level")
     try:
-        calculated = _get_calculated(request, db, class_level)
+        calc_mode = request.query_params.get("mode", "main_5")
+        calculated = _get_calculated(request, db, class_level, calc_mode)
+        extra_subs = _get_extra_subjects(request, class_level)
+        
         if not calculated:
             return templates.TemplateResponse(
                 request,
@@ -252,6 +289,8 @@ async def analysis_page(request: Request, class_level: str, db: Session = Depend
             "summary": kv_agg["school_summary"],
             "grade_dist": kv_agg["grade_distribution"],
             "gender": kv_agg["gender_breakdown"],
+            "calc_mode": calc_mode,
+            "extra_subs": extra_subs,
             "sections": section_agg,
             "toppers": toppers,
             "total_students": len(calculated),
@@ -453,8 +492,11 @@ async def a1_students_page(request: Request, class_level: str, db: Session = Dep
 async def students_page(request: Request, class_level: str, db: Session = Depends(get_db)):
     if class_level not in ("CLASS_X", "CLASS_XII"):
         raise HTTPException(404)
-    calculated = _get_calculated(request, db, class_level)
     try:
+        calc_mode = request.query_params.get("mode", "main_5")
+        calculated = _get_calculated(request, db, class_level, calc_mode)
+        extra_subs = _get_extra_subjects(request, class_level)
+        
         return templates.TemplateResponse(
             request,
             "student_list.html",
@@ -462,6 +504,8 @@ async def students_page(request: Request, class_level: str, db: Session = Depend
                 "class_level": class_level,
                 "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
                 "students": calculated or [],
+                "calc_mode": calc_mode,
+                "extra_subs": extra_subs,
                 "no_data": not calculated,
             },
         )
@@ -612,14 +656,44 @@ async def export_page(request: Request, db: Session = Depends(get_db)):
 # --- Export APIs ---
 
 def _get_export_data(request: Request, db: Session, class_level: str):
-    calc = _get_calculated(request, db, class_level)
+    # default calc for all the detailed sheets (main_5 is traditional)
+    calc = _get_calculated(request, db, class_level, "main_5")
     if not calc:
         return None
 
     school_info = db.query(SchoolInfo).first()
     school_name = school_info.kv_name if school_info else ""
 
+    extra_subs = _get_extra_subjects(request, class_level)
+    modes = [("main_5", "Main 5 Subjects"), ("best_5", "Best 5 Subjects")]
+    for code, name in extra_subs:
+        modes.append((f"best_5_excl_{code}", f"Best 5 (Excl {name})"))
+
+    kv_summary_rows = []
+    for m_code, m_label in modes:
+        c_tmp = _get_calculated(request, db, class_level, m_code)
+        kv_sum = aggregate_kv_data(c_tmp, school_name)
+        
+        # Inject metrics into base calc dynamically
+        for base_stu in calc:
+             matching = next((s for s in c_tmp if s['roll_no'] == base_stu['roll_no']), None)
+             if matching:
+                 if 'export_modes' not in base_stu: base_stu['export_modes'] = {}
+                 base_stu['export_modes'][m_label] = {
+                     'total': matching.get('total_marks', 0),
+                     'pct': matching.get('percentage', 0),
+                     'pi': matching.get('pi_value', 0)
+                 }
+        
+        # We inject the mode label so the Excel builder knows how to group it.
+        kv_summary_rows.append({
+            "mode_label": m_label,
+            "kv_summary": kv_sum
+        })
+
+    # The traditional single kv_summary goes back to default for compatibility with legacy getters
     kv_summary = aggregate_kv_data(calc, school_name)
+    
     subject_summary = aggregate_subject_wise(calc, class_level)
     stream_summary = aggregate_stream_wise(calc) if class_level == "CLASS_XII" else {}
     toppers_summary = get_overall_toppers(calc)
@@ -635,6 +709,7 @@ def _get_export_data(request: Request, db: Session, class_level: str):
     return {
         "students": calc,
         "kv_summary": kv_summary,
+        "kv_summary_rows": kv_summary_rows,
         "subject_summary": {class_level: subject_summary},
         "stream_summary": stream_summary,
         "toppers_summary": toppers_summary,
@@ -678,7 +753,8 @@ async def export_class_results(request: Request, class_level: str, db: Session =
         failure_analysis_data=data["failure_analysis_data"],
         shift_label=None,
         teacher_data=data["teacher_data"],
-        exam_year=meta.get('exam_year', ''), school_name=meta.get('school_name', '')
+        exam_year=meta.get('exam_year', ''), school_name=meta.get('school_name', ''),
+        kv_summary_rows=data.get("kv_summary_rows", [])
     )
 
     return FileResponse(

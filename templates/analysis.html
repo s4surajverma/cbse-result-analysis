@@ -20,29 +20,100 @@
 
 <!-- ── KV-Level Result Analysis Table ── -->
 <div class="glass-card-static mb-4 fade-in-up">
-    <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-graph-up me-2" style="color:var(--primary-light)"></i>Vidyalaya Result Summary</h6>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 style="font-weight:600;margin-bottom:0"><i class="bi bi-graph-up me-2"
+                style="color:var(--primary-light)"></i>Vidyalaya Result Summary</h6>
+        <div class="d-flex align-items-center"
+            style="background: rgba(99,102,241,0.1); padding: 4px 12px; border-radius: 20px; border: 1px solid rgba(99,102,241,0.2);">
+            <i class="bi bi-calculator me-2" style="color: var(--primary-light);"></i>
+            <label class="me-2 mb-0" style="font-size:0.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px">Mode:</label>
+            <form id="calcModeForm" method="GET" style="margin:0;display:flex;align-items:center;">
+                <select id="calcModeSelector" name="mode" class="form-select form-select-sm border-0 shadow-none me-2"
+                    style="width: auto; background-color: transparent; color: var(--primary-light); font-weight:700; cursor:pointer; padding-left:0;"
+                    onchange="handleModeChange(this)">
+                    <option value="main_5" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'main_5' %}selected{% endif %}>Main 5 Subjects</option>
+
+                    <option value="best_5" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'best_5' %}selected{% endif %}>Best 5 Subjects</option>
+                    {% if extra_subs %}
+                    <option value="_excl_spawn" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode.startswith('best_5_excl_') %}selected{% endif %}>Best 5 Subjects Excluding ▾</option>
+                    {% endif %}
+                </select>
+
+                {% if extra_subs %}
+                <select id="extraSubSelector" class="form-select form-select-sm border-0 shadow-none"
+                    style="width: auto; background-color: transparent; color: var(--accent); font-weight:700; cursor:pointer; padding-left:0; {% if not calc_mode.startswith('best_5_excl_') %}display:none;{% endif %}"
+                    onchange="submitExtraMode(this)">
+                    <option value="" style="background: var(--bg-card); color: var(--text-primary)">-- Select Subject --</option>
+                    {% for code, name in extra_subs %}
+                    <option value="best_5_excl_{{ code }}" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'best_5_excl_' ~ code %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+            </form>
+            
+            <script>
+            function handleModeChange(selectEl) {
+                if(selectEl.value === '_excl_spawn') {
+                    if(document.getElementById('extraSubSelector')) {
+                        document.getElementById('extraSubSelector').style.display = 'inline-block';
+                    }
+                } else {
+                    if(document.getElementById('extraSubSelector')) {
+                        document.getElementById('extraSubSelector').style.display = 'none';
+                    }
+                    document.getElementById('calcModeForm').submit();
+                }
+            }
+            function submitExtraMode(selectEl) {
+                if(selectEl.value) {
+                    var form = document.getElementById('calcModeForm');
+                    document.getElementById('calcModeSelector').name = 'dummy';
+                    selectEl.name = 'mode';
+                    form.submit();
+                }
+            }
+            </script>
+        </div>
+    </div>
     <div class="table-responsive">
         <table class="table table-dark-custom mb-0">
             <thead>
                 <tr>
                     <th rowspan="2" colspan="2" class="align-middle">Class / Group</th>
-                    <th colspan="4" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of Students</th>
+                    <th colspan="4" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of
+                        Students</th>
                     <th rowspan="2" class="align-middle">Pass%</th>
                     <th rowspan="2" class="align-middle">P.I.</th>
-                    <th colspan="3" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Avg. % of Students</th>
-                    <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students Marks % Between</th>
-                    <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades (5 Main Academic Subjects)</th>
+                    <th rowspan="2" class="align-middle text-center">Avg. %</th>
+                    <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students
+                        Marks % Between</th>
+                    <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
                 </tr>
                 <tr>
-                    <th>App</th><th>Pass</th><th>Comp</th><th>E.R.</th>
-                    <th title="Average % of All 6 Subjects">All 6 Sub</th><th title="Average % of Best 5 Subjects">Best 5</th><th title="Average % of Best 5 Subjects excluding AI">Best 5 (excl AI)</th>
-                    <th>90+</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th>
-                    <th>A1</th><th>A2</th><th>B1</th><th>B2</th><th>C1</th><th>C2</th><th>D1</th><th>D2</th><th>E</th>
+                    <th>App</th>
+                    <th>Pass</th>
+                    <th>Comp</th>
+                    <th>E.R.</th>
+                    <th>90+</th>
+                    <th>75-89</th>
+                    <th>60-74</th>
+                    <th>45-59</th>
+                    <th>33-44</th>
+                    <th>&lt;33</th>
+                    <th>A1</th>
+                    <th>A2</th>
+                    <th>B1</th>
+                    <th>B2</th>
+                    <th>C1</th>
+                    <th>C2</th>
+                    <th>D1</th>
+                    <th>D2</th>
+                    <th>E</th>
                 </tr>
             </thead>
             <tbody>
                 <!-- Total row -->
-                <tr style="font-weight:700;background:rgba(99,102,241,0.08)">
+                <tr style="font-weight:700;background:rgba(99,102,241,0.08)" class="dyn-bkt-row" data-cat="Total">
                     <td colspan="2">{{ class_label }}</td>
                     <td>{{ summary.total_students }}</td>
                     <td>{{ summary.total_passed }}</td>
@@ -50,21 +121,19 @@
                     <td>{{ summary.total_fail + summary.total_essential_repeat }}</td>
                     <td><span class="badge-custom badge-pass">{{ summary.pass_percentage|format_number }}%</span></td>
                     <td style="color:var(--accent)">{{ summary.average_pi|format_number }}</td>
-                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct_all|default(0)|format_number }}%</td>
-                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct_best5|default(0)|format_number }}%</td>
-                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
+                    <td style="color:var(--primary-light)">{{ gender.Total.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ gender.Total.buckets['90-100'] }}</td>
                     <td>{{ gender.Total.buckets['75-89.9'] }}</td>
                     <td>{{ gender.Total.buckets['60-74.9'] }}</td>
                     <td>{{ gender.Total.buckets['45-59.9'] }}</td>
                     <td>{{ gender.Total.buckets['33-44.9'] }}</td>
                     <td>{{ gender.Total.buckets['< 33']|default(0, true) }}</td>
-                    {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
                     <td>{{ grade_dist[g] }}</td>
                     {% endfor %}
                 </tr>
                 <!-- Boys row -->
-                <tr>
+                <tr class="dyn-bkt-row" data-cat="M">
                     <td colspan="2" style="padding-left:2rem">Boys</td>
                     <td>{{ gender.M.appeared }}</td>
                     <td>{{ gender.M.passed }}</td>
@@ -72,21 +141,19 @@
                     <td>{{ gender.M.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ gender.M.pass_percentage|format_number }}%</span></td>
                     <td>{{ gender.M.average_pi|format_number }}</td>
-                    <td>{{ gender.M.avg_pct_all|default(0)|format_number }}%</td>
-                    <td>{{ gender.M.avg_pct_best5|default(0)|format_number }}%</td>
-                    <td>{{ gender.M.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
+                    <td style="color:var(--primary-light)">{{ gender.M.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ gender.M.buckets['90-100'] }}</td>
                     <td>{{ gender.M.buckets['75-89.9'] }}</td>
                     <td>{{ gender.M.buckets['60-74.9'] }}</td>
                     <td>{{ gender.M.buckets['45-59.9'] }}</td>
                     <td>{{ gender.M.buckets['33-44.9'] }}</td>
                     <td>{{ gender.M.buckets['< 33']|default(0, true) }}</td>
-                    {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
                     <td>{{ gender.M.grades[g] }}</td>
                     {% endfor %}
                 </tr>
                 <!-- Girls row -->
-                <tr>
+                <tr class="dyn-bkt-row" data-cat="F">
                     <td colspan="2" style="padding-left:2rem">Girls</td>
                     <td>{{ gender.F.appeared }}</td>
                     <td>{{ gender.F.passed }}</td>
@@ -94,16 +161,14 @@
                     <td>{{ gender.F.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ gender.F.pass_percentage|format_number }}%</span></td>
                     <td>{{ gender.F.average_pi|format_number }}</td>
-                    <td>{{ gender.F.avg_pct_all|default(0)|format_number }}%</td>
-                    <td>{{ gender.F.avg_pct_best5|default(0)|format_number }}%</td>
-                    <td>{{ gender.F.avg_pct_best5_excl_ai|default(0)|format_number }}%</td>
+                    <td style="color:var(--primary-light)">{{ gender.F.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ gender.F.buckets['90-100'] }}</td>
                     <td>{{ gender.F.buckets['75-89.9'] }}</td>
                     <td>{{ gender.F.buckets['60-74.9'] }}</td>
                     <td>{{ gender.F.buckets['45-59.9'] }}</td>
                     <td>{{ gender.F.buckets['33-44.9'] }}</td>
                     <td>{{ gender.F.buckets['< 33']|default(0, true) }}</td>
-                    {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
                     <td>{{ gender.F.grades[g] }}</td>
                     {% endfor %}
                 </tr>
@@ -113,8 +178,11 @@
                 {% if categories.Total.appeared > 0 %}
                 {% for group_name in ['Boys','Girls','Total'] %}
                 {% set st = categories[group_name] %}
-                <tr style="{% if group_name == 'Total' %}font-weight:600;background:rgba(6,182,212,0.06){% endif %}">
-                    {% if group_name == 'Boys' %}<td rowspan="3" style="vertical-align:middle;padding-left:2rem;font-style:italic;color:var(--accent-light)">{{ stream_name }}</td>{% endif %}
+                <tr style="{% if group_name == 'Total' %}font-weight:600;background:rgba(6,182,212,0.06){% endif %}"
+                    class="dyn-bkt-row" data-cat="{{ group_name }}" data-stream="{{ stream_name }}">
+                    {% if group_name == 'Boys' %}<td rowspan="3"
+                        style="vertical-align:middle;padding-left:2rem;font-style:italic;color:var(--accent-light)">{{
+                        stream_name }}</td>{% endif %}
                     <td>{{ group_name }}</td>
                     <td>{{ st.appeared }}</td>
                     <td>{{ st.passed }}</td>
@@ -122,14 +190,14 @@
                     <td>{{ st.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ st.pass_percentage|format_number }}%</span></td>
                     <td>{{ st.mean_pi|format_number }}</td>
-                    <td>—</td><td>—</td><td>—</td>
+                    <td style="color:var(--primary-light)">{{ st.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ st.buckets['90-100'] }}</td>
                     <td>{{ st.buckets['75-89.9'] }}</td>
                     <td>{{ st.buckets['60-74.9'] }}</td>
                     <td>{{ st.buckets['45-59.9'] }}</td>
                     <td>{{ st.buckets['33-44.9'] }}</td>
                     <td>{{ st.buckets['< 33']|default(0, true) }}</td>
-                    {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
                     <td>{{ st.grades[g] }}</td>
                     {% endfor %}
                 </tr>
@@ -146,13 +214,18 @@
 <div class="row g-4 mb-4">
     <div class="col-lg-5 fade-in-up">
         <div class="glass-card-static h-100">
-            <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-bar-chart me-2" style="color:var(--primary-light)"></i>Grade Distribution</h6>
-            {% set max_grade = [grade_dist.A1, grade_dist.A2, grade_dist.B1, grade_dist.B2, grade_dist.C1, grade_dist.C2, grade_dist.D1, grade_dist.D2, grade_dist.E] | max %}
+            <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-bar-chart me-2"
+                    style="color:var(--primary-light)"></i>Grade Distribution</h6>
+            {% set max_grade = [grade_dist.A1, grade_dist.A2, grade_dist.B1, grade_dist.B2, grade_dist.C1,
+            grade_dist.C2, grade_dist.D1, grade_dist.D2, grade_dist.E] | max %}
             <div class="grade-bar-container">
-                {% for g, cls in [('A1','bar-a1'),('A2','bar-a2'),('B1','bar-b1'),('B2','bar-b2'),('C1','bar-c1'),('C2','bar-c2'),('D1','bar-d1'),('D2','bar-d2'),('E','bar-e')] %}
+                {% for g, cls in
+                [('A1','bar-a1'),('A2','bar-a2'),('B1','bar-b1'),('B2','bar-b2'),('C1','bar-c1'),('C2','bar-c2'),('D1','bar-d1'),('D2','bar-d2'),('E','bar-e')]
+                %}
                 <div class="grade-bar">
                     <div class="grade-count">{{ grade_dist[g] }}</div>
-                    <div class="bar {{ cls }}" style="height: {{ (grade_dist[g] / max_grade * 90) if max_grade > 0 else 4 }}px"></div>
+                    <div class="bar {{ cls }}"
+                        style="height: {{ (grade_dist[g] / max_grade * 90) if max_grade > 0 else 4 }}px"></div>
                     <div class="grade-label">{{ g }}</div>
                 </div>
                 {% endfor %}
@@ -164,11 +237,19 @@
     <div class="col-lg-7 fade-in-up">
         {% if toppers %}
         <div class="glass-card-static h-100">
-            <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-trophy me-2" style="color:var(--warning)"></i>Top 10 Students</h6>
+            <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-trophy me-2"
+                    style="color:var(--warning)"></i>Top 10 Students</h6>
             <div class="table-responsive">
                 <table class="table table-dark-custom mb-0">
                     <thead>
-                        <tr><th>#</th><th>Roll No</th><th>Name</th><th>Gender</th><th>Total Marks</th><th>%</th></tr>
+                        <tr>
+                            <th>#</th>
+                            <th>Roll No</th>
+                            <th>Name</th>
+                            <th>Gender</th>
+                            <th>Total Marks</th>
+                            <th>%</th>
+                        </tr>
                     </thead>
                     <tbody>
                         {% for t in toppers %}
@@ -188,7 +269,8 @@
                             <td style="font-weight:500">{{ t.name }}</td>
                             <td>{{ 'Boy' if t.gender == 'M' else 'Girl' }}</td>
                             <td style="font-weight:700;color:var(--accent)">{{ t.total_marks }}</td>
-                             <td style="font-weight:700;"><span class="badge bg-warning percentage-badge">{{ t.percentage|format_number }}%</span></td>
+                            <td style="font-weight:700;"><span class="badge bg-warning percentage-badge">{{
+                                    t.percentage|format_number }}%</span></td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -198,6 +280,9 @@
         {% endif %}
     </div>
 </div>
+
+
+
 
 {% endif %}
 {% endblock %}
