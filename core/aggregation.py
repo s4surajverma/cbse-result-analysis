@@ -355,8 +355,10 @@ def aggregate_subject_wise(students_data, class_level=None):
             is_missing = (grade == '')
             has_marks = marks_str.isdigit()
             
-            # Legacy logic: Fail explicitly means grade E
+            # Fail detection: grade E OR marks < 33
             is_fail = (grade == 'E')
+            if not is_fail and has_marks and sub_marks < 33:
+                is_fail = True
             is_passed = (not is_absent) and (not is_missing) and (not is_fail)
             
             buckets = [agg[code]["gender_breakdown"]["Total"], agg[code]["sections"][section]["Total"]]
