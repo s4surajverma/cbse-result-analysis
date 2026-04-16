@@ -58,7 +58,7 @@ def _finalize(stats):
 
 def _result_flags(status):
     s = str(status).strip().upper()
-    is_absent = s in ('ABSENT', 'AB')
+    is_absent = s in ('ABSENT', 'AB', 'ABST')
     is_pass = s == 'PASS'
     is_comp = 'COMP' in s
     is_ufm = s == 'UFM'
@@ -147,7 +147,7 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
             summary['total_passed'] += 1
         elif status == 'COMP':
             summary['total_comp'] += 1
-        elif status in ('ABSENT', 'AB'):
+        elif status in ('ABSENT', 'AB', 'ABST'):
             summary['total_absent'] += 1
         else:
             # Everything else (FAIL, ESSENTIAL REPEAT, UFM, etc.) → E.R.
@@ -170,7 +170,7 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
         tm = student.get('total_marks', 0)
         perc = (tm / 500) * 100 if tm > 0 else 0.0
         
-        is_absent = status in ('ABSENT', 'AB')
+        is_absent = status in ('ABSENT', 'AB', 'ABST')
         
         pi_subs = student.get('pi_subjects', [])
 
@@ -350,7 +350,8 @@ def aggregate_subject_wise(students_data, class_level=None):
             w = WEIGHTS.get(grade, 0)
             
             # Decouple flags
-            is_absent = grade in ('AB', 'ABSENT')
+            student_status = str(student.get('result_status', '')).strip().upper()
+            is_absent = grade in ('AB', 'ABSENT', 'ABST') or student_status in ('ABSENT', 'AB', 'ABST')
             is_missing = (grade == '')
             has_marks = marks_str.isdigit()
             

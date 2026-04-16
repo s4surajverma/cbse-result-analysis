@@ -269,8 +269,8 @@ def parse_cbse_file_content(content: str):
         # UFM: all subjects blank — student denied results due to unfair means.
         # For other unrecognized statuses, count E-grades:
         #   Class X:  3+ failed subjects → ESSENTIAL REPEAT, 1-2 → COMP
-        #   Class XII: 3+ failed subjects → ESSENTIAL REPEAT, 1-2 → COMP
-        known_statuses = {"PASS", "COMP", "ABSENT", "AB", "ESSENTIAL REPEAT", "UFM"}
+        # Class XII: 3+ failed subjects → ESSENTIAL REPEAT, 1-2 → COMP
+        known_statuses = {"PASS", "COMP", "ABSENT", "AB", "ABST", "ESSENTIAL REPEAT", "UFM"}
         if result_status.upper() not in known_statuses:
             all_blank = all(
                 str(sub.get('grade', '')).strip() == '' for sub in student_subjects

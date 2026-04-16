@@ -9,7 +9,7 @@ GRADE_POINTS = {
     'C1': 4, 'C2': 3,
     'D1': 2, 'D2': 1,
     'E': 0, 'E1': 0, 'E2': 0,
-    'AB': 0,
+    'AB': 0, 'ABST': 0,
     'FAIL': 0
 }
 
@@ -59,7 +59,7 @@ def calculate_student_pi(student, class_level="CLASS_X"):
     pi_subjects = main_subjects[:5] if main_subjects else all_subjects[:5]
 
     def _loc_get_points(grade):
-        g_map = {'A1': 8, 'A2': 7, 'B1': 6, 'B2': 5, 'C1': 4, 'C2': 3, 'D1': 2, 'D2': 1, 'E': 0, 'AB': 0}
+        g_map = {'A1': 8, 'A2': 7, 'B1': 6, 'B2': 5, 'C1': 4, 'C2': 3, 'D1': 2, 'D2': 1, 'E': 0, 'AB': 0, 'ABST': 0}
         return g_map.get(str(grade).strip().upper(), 0)
 
     failures_indices = [
