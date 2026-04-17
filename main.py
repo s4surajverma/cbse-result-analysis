@@ -48,7 +48,7 @@ from core.template_generator import (
     generate_mapping_template,
     generate_student_template,
 )
-from database import Base, engine, get_db, init_db
+from database import Base, engine, get_db, init_db, safe_execute
 from models import SchoolInfo, Student, UploadLog, ContactMessage
 from sqlalchemy import desc
 from datetime import datetime, timedelta
@@ -121,7 +121,7 @@ def _get_calculated(request: Request, db: Session, class_level: str, calc_mode: 
         return None
 
     data = copy.deepcopy(raw_data)
-    master_rows = db.query(Student).filter(Student.class_level == class_level).all()
+    master_rows = safe_execute(db, lambda: db.query(Student).filter(Student.class_level == class_level).all())
     if master_rows:
         master_map = {s.roll_no: s for s in master_rows}
         for s in data:
@@ -149,12 +149,12 @@ def _get_meta(request: Request):
 
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request, db: Session = Depends(get_db)):
-    school = db.query(SchoolInfo).filter(SchoolInfo.id == 1).first()
+    school = safe_execute(db, lambda: db.query(SchoolInfo).filter(SchoolInfo.id == 1).first())
     session_id = request.session.get("session_id")
     user_session_data = user_data.get(session_id, {})
     has_x = "CLASS_X" in user_session_data
     has_xii = "CLASS_XII" in user_session_data
-    student_count = db.query(Student).count()
+    student_count = safe_execute(db, lambda: db.query(Student).count())
     meta = _get_meta(request)
     return templates.TemplateResponse(
         request,
@@ -185,7 +185,7 @@ async def upload_page(request: Request, db: Session = Depends(get_db)):
 
 @app.get('/analysis/combined', response_class=HTMLResponse)
 async def combined_analysis_page(request: Request, db: Session = Depends(get_db)):
-    school = db.query(SchoolInfo).filter(SchoolInfo.id == 1).first()
+    school = safe_execute(db, lambda: db.query(SchoolInfo).filter(SchoolInfo.id == 1).first())
     school_name = school.kv_name if school else 'Unknown KV'
 
     result = {'no_data': True, 'school_name': school_name}
@@ -273,7 +273,7 @@ async def analysis_page(request: Request, class_level: str, db: Session = Depend
                 },
             )
 
-        school = db.query(SchoolInfo).filter(SchoolInfo.id == 1).first()
+        school = safe_execute(db, lambda: db.query(SchoolInfo).filter(SchoolInfo.id == 1).first())
         school_name = school.kv_name if school else "Unknown KV"
         meta = _get_meta(request)
         actual_school_name = meta.get('school_name', school_name)
@@ -621,7 +621,7 @@ async def analysis_api(request: Request, class_level: str, db: Session = Depends
     calculated = _get_calculated(request, db, class_level)
     if not calculated:
         return JSONResponse({"error": "No data"}, status_code=404)
-    school = db.query(SchoolInfo).filter(SchoolInfo.id == 1).first()
+    school = safe_execute(db, lambda: db.query(SchoolInfo).filter(SchoolInfo.id == 1).first())
     school_name = school.kv_name if school else "Unknown KV"
     kv_agg = aggregate_kv_data(calculated, school_name)
     section_agg = aggregate_section_data(calculated)
@@ -641,7 +641,7 @@ async def analysis_api(request: Request, class_level: str, db: Session = Depends
 
 @app.get("/export", response_class=HTMLResponse)
 async def export_page(request: Request, db: Session = Depends(get_db)):
-    school = db.query(SchoolInfo).filter(SchoolInfo.id == 1).first()
+    school = safe_execute(db, lambda: db.query(SchoolInfo).filter(SchoolInfo.id == 1).first())
     session_id = request.session.get("session_id")
     user_session_data = user_data.get(session_id, {})
     has_x = "CLASS_X" in user_session_data
@@ -661,7 +661,7 @@ def _get_export_data(request: Request, db: Session, class_level: str):
     if not calc:
         return None
 
-    school_info = db.query(SchoolInfo).first()
+    school_info = safe_execute(db, lambda: db.query(SchoolInfo).first())
     school_name = school_info.kv_name if school_info else ""
 
     extra_subs = _get_extra_subjects(request, class_level)
@@ -880,14 +880,14 @@ async def superuser_login_post(
 async def superuser_dashboard(request: Request, db: Session = Depends(get_db)):
     if not request.session.get("is_superuser"):
         return RedirectResponse(url="/superuser/login", status_code=303)
-    logs = db.query(UploadLog).order_by(desc(UploadLog.uploaded_at)).all()
+    logs = safe_execute(db, lambda: db.query(UploadLog).order_by(desc(UploadLog.uploaded_at)).all())
     return templates.TemplateResponse(request, "superuser.html", {"logs": logs})
 
 @app.get("/superuser/contact_submissions", response_class=HTMLResponse)
 async def superuser_contact_submissions(request: Request, db: Session = Depends(get_db)):
     if not request.session.get("is_superuser"):
         return RedirectResponse(url="/superuser/login", status_code=303)
-    messages = db.query(ContactMessage).order_by(desc(ContactMessage.submitted_at)).all()
+    messages = safe_execute(db, lambda: db.query(ContactMessage).order_by(desc(ContactMessage.submitted_at)).all())
     return templates.TemplateResponse(request, "superuser_contacts.html", {"messages": messages})
 
 @app.get("/superuser/logout")

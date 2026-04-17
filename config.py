@@ -15,5 +15,9 @@ def get_database_url():
         # Render uses postgres:// but SQLAlchemy needs postgresql://
         if db_url.startswith("postgres://"):
             db_url = db_url.replace("postgres://", "postgresql://", 1)
+        # Ensure sslmode=require for NeonDB connections
+        if "sslmode" not in db_url and "neon" in db_url:
+            separator = "&" if "?" in db_url else "?"
+            db_url += f"{separator}sslmode=require"
         return db_url
     return SQLITE_URL
