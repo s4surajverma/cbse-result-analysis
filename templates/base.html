@@ -14,7 +14,9 @@
 
 <!-- Navbar -->
 {% set session_id = request.session.get("session_id") if request and request.session else None %}
-{% set user_meta = user_data.get(session_id, {}).get("meta", {}) if session_id else {} %}
+{% set user_data_obj = user_data.get(session_id, {}) if session_id else {} %}
+{% set has_data_global = ("CLASS_X" in user_data_obj) or ("CLASS_XII" in user_data_obj) %}
+{% set user_meta = user_data_obj.get("meta", {}) if has_data_global else {} %}
 {% set global_school_name = user_meta.get("school_name", "") %}
 {% set global_exam_year = user_meta.get("exam_year", "") %}
 
@@ -32,6 +34,7 @@
                 <li class="nav-item">
                     <a class="nav-link" href="/upload" data-nav-path="/upload"><i class="bi bi-cloud-arrow-up me-1"></i>Upload</a>
                 </li>
+
                 <li class="nav-item">
                     <a class="nav-link" href="/" data-nav-path="/"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
                 </li>
@@ -50,6 +53,9 @@
                         <li><a class="dropdown-item" href="/analysis/CLASS_X/toppers/ninety"><i class="bi bi-star me-2"></i>90%+ Achievers</a></li>
                         <li><a class="dropdown-item" href="/analysis/CLASS_X/toppers/a1"><i class="bi bi-award me-2"></i>A1 Students</a></li>
                         <li><a class="dropdown-item" href="/analysis/CLASS_X/failures"><i class="bi bi-exclamation-triangle me-2"></i>Failure Analysis</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="/analysis/CLASS_X/shifts"><i class="bi bi-clock-history me-2"></i>Shift Analysis</a></li>
+                        <li><a class="dropdown-item" href="/analysis/CLASS_X/teachers"><i class="bi bi-person-workspace me-2"></i>Teacher Analysis</a></li>
                     </ul>
                 </li>
 
@@ -68,33 +74,39 @@
                         <li><a class="dropdown-item" href="/analysis/CLASS_XII/toppers/ninety"><i class="bi bi-star me-2"></i>90%+ Achievers</a></li>
                         <li><a class="dropdown-item" href="/analysis/CLASS_XII/toppers/a1"><i class="bi bi-award me-2"></i>A1 Students</a></li>
                         <li><a class="dropdown-item" href="/analysis/CLASS_XII/failures"><i class="bi bi-exclamation-triangle me-2"></i>Failure Analysis</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="/analysis/CLASS_XII/shifts"><i class="bi bi-clock-history me-2"></i>Shift Analysis</a></li>
+                        <li><a class="dropdown-item" href="/analysis/CLASS_XII/teachers"><i class="bi bi-person-workspace me-2"></i>Teacher Analysis</a></li>
                     </ul>
                 </li>
 
                 <!-- Combined -->
-                <li class="nav-item">
-                    <a class="nav-link" href="/analysis/combined" data-nav-path="/analysis/combined"><i class="bi bi-clipboard-data me-1"></i>Combined</a>
-                </li>
 
+
+                <!-- Advanced Analysis -->
+                <li class="nav-item">
+                    <a class="nav-link" href="/advanced-analysis" data-nav-path="/advanced-analysis"><i class="bi bi-database-gear me-1"></i>Advanced Analysis</a>
+                </li>
+                
                 <!-- Export -->
                 <li class="nav-item">
                     <a class="nav-link text-warning fw-bold" href="/export" data-nav-path="/export"><i class="bi bi-file-earmark-excel me-1"></i>Export</a>
                 </li>
 
-                <!-- What's New 2026 — Blinking Highlight -->
-                <li class="nav-item ms-lg-2">
-                    <a class="nav-link nav-link-whatsnew" href="/whats-new" data-nav-path="/whats-new">
-                        <i class="bi bi-stars me-1"></i>What's New 2026
-                    </a>
-                </li>
 
-                <!-- About -->
                 <li class="nav-item">
                     <a class="nav-link" href="/about" data-nav-path="/about"><i class="bi bi-info-circle me-1"></i>About</a>
                 </li>
                 <!-- Contact Us -->
                 <li class="nav-item">
                     <a class="nav-link" href="/contact" data-nav-path="/contact"><i class="bi bi-envelope me-1"></i>Contact Us</a>
+                </li>
+                
+                <!-- What's New 2026 — Blinking Highlight -->
+                <li class="nav-item ms-lg-2">
+                    <a class="nav-link nav-link-whatsnew" href="/whats-new" data-nav-path="/whats-new">
+                        <i class="bi bi-stars me-1"></i>What's New 2026
+                    </a>
                 </li>
             </ul>
 

@@ -1,74 +1,410 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — KVS CBSE Result Analyser{% endblock %}
 
+{% block extra_head %}
+<style>
+    /* ── Enterprise Dashboard Styles ─────────────────────────── */
+    /* ── Enterprise Dashboard Styles ─────────────────────────── */
+    .hero-banner {
+        position: relative;
+        background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
+        border-radius: 16px;
+        padding: 2.5rem 3rem;
+        color: white;
+        overflow: hidden;
+        box-shadow: var(--shadow-md);
+        margin-bottom: 2.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 2rem;
+    }
+
+    .hero-banner::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMSIgZmlsbD0icmdiYSgyNTUsIDI1NSwgMjU1LCAwLjA1KSIvPjwvc3ZnPg==');
+        opacity: 0.8;
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .hero-content {
+        position: relative;
+        z-index: 2;
+        flex: 1 1 500px;
+    }
+
+    .hero-text h1 {
+        font-size: 2rem;
+        font-weight: 800;
+        margin-bottom: 0.5rem;
+        letter-spacing: -0.01em;
+        color: #ffffff;
+    }
+
+    .hero-text p {
+        font-size: 1rem;
+        color: rgba(255, 255, 255, 0.9);
+        margin-bottom: 0;
+        line-height: 1.5;
+        max-width: 600px;
+    }
+
+    .hero-stats {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+
+    .hero-stat-box {
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 1.25rem 1.5rem;
+        text-align: center;
+        min-width: 150px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .hero-stat-label {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: rgba(255, 255, 255, 0.8);
+        font-weight: 600;
+        margin-bottom: 0.25rem;
+    }
+
+    .hero-stat-value {
+        font-size: 1.5rem;
+        font-weight: 800;
+        line-height: 1.2;
+        color: #ffffff;
+    }
+
+    /* Status Cards */
+    .status-section-title {
+        font-size: 1rem;
+        font-weight: 700;
+        margin-bottom: 1.25rem;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .status-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        box-shadow: var(--shadow-sm);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+    }
+
+    .status-card.active {
+        border-left: 4px solid var(--success);
+    }
+
+    .status-card.pending {
+        border-left: 4px solid var(--warning);
+    }
+
+    .status-icon-wrapper {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+    }
+
+    .active .status-icon-wrapper {
+        background: rgba(16, 185, 129, 0.15);
+        color: var(--success);
+    }
+
+    .pending .status-icon-wrapper {
+        background: rgba(245, 158, 11, 0.15);
+        color: var(--warning);
+    }
+
+    .status-info h6 {
+        margin: 0;
+        font-weight: 700;
+        font-size: 0.95rem;
+        color: var(--text-primary);
+    }
+
+    .status-info p {
+        margin: 0;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    .status-badge {
+        margin-left: auto;
+        padding: 0.25rem 0.6rem;
+        border-radius: 6px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .active .status-badge {
+        background: rgba(16, 185, 129, 0.1);
+        color: var(--success);
+        border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    .pending .status-badge {
+        background: rgba(245, 158, 11, 0.1);
+        color: var(--warning);
+        border: 1px solid rgba(245, 158, 11, 0.2);
+    }
+
+    /* Action Cards Config */
+    .action-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 1.5rem;
+        text-align: left;
+        cursor: pointer;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        box-shadow: var(--shadow-sm);
+        position: relative;
+        overflow: hidden;
+        z-index: 1;
+    }
+
+    .action-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 0;
+        height: 100%;
+        transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        z-index: -1;
+    }
+
+    .action-card.upload::before { background: linear-gradient(90deg, rgba(99, 102, 241, 0.15) 0%, transparent 100%); }
+    .action-card.analyze-x::before { background: linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, transparent 100%); }
+    .action-card.analyze-xii::before { background: linear-gradient(90deg, rgba(6, 182, 212, 0.15) 0%, transparent 100%); }
+    .action-card.advanced::before { background: linear-gradient(90deg, rgba(245, 158, 11, 0.15) 0%, transparent 100%); }
+
+    .action-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-md);
+    }
+
+    .action-card:hover::before {
+        width: 100%;
+    }
+
+    .action-card.upload:hover { border-color: rgba(99, 102, 241, 0.4); }
+    .action-card.analyze-x:hover { border-color: rgba(16, 185, 129, 0.4); }
+    .action-card.analyze-xii:hover { border-color: rgba(6, 182, 212, 0.4); }
+    .action-card.advanced:hover { border-color: rgba(245, 158, 11, 0.4); }
+
+    .action-header {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 0.75rem;
+    }
+
+    .action-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .action-card:hover .action-icon {
+        transform: scale(1.1) rotate(5deg);
+    }
+
+    .action-card.upload .action-icon {
+        background: rgba(99, 102, 241, 0.1);
+        color: var(--primary);
+    }
+
+    .action-card.analyze-x .action-icon {
+        background: rgba(16, 185, 129, 0.1);
+        color: var(--success);
+    }
+
+    .action-card.analyze-xii .action-icon {
+        background: rgba(6, 182, 212, 0.1);
+        color: var(--accent);
+    }
+
+    .action-card.advanced .action-icon {
+        background: rgba(245, 158, 11, 0.1);
+        color: var(--warning);
+    }
+
+    .action-card h5 {
+        font-weight: 700;
+        font-size: 1.05rem;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .action-card p {
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        margin: 0;
+        line-height: 1.5;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<!-- Page Header -->
-<div class="page-header fade-in-up">
-    <h1><i class="bi bi-grid-1x2 me-2" style="color:var(--primary-light)"></i>Dashboard</h1>
-    <p class="subtitle">
-        Overview of your school data and result analysis status
-    </p>
+<!-- Hero Section -->
+<div class="hero-banner fade-in-up">
+    <div class="hero-content">
+        <div class="hero-text">
+            <h1>Welcome{% if school_name %}, {{ school_name }}{% else %}!{% endif %}</h1>
+            <p>Your centralized dashboard for CBSE exam result analytics, insights, and data management.</p>
+        </div>
+    </div>
+    {% if has_x or has_xii %}
+    <div class="hero-stats">
+        <div class="hero-stat-box">
+            <div class="hero-stat-label">Exam Year</div>
+            <div class="hero-stat-value">{{ exam_year }}</div>
+        </div>
+        <div class="hero-stat-box">
+            <div class="hero-stat-label">Total Students</div>
+            <div class="hero-stat-value">{{ student_count }}</div>
+        </div>
+    </div>
+    {% endif %}
 </div>
 
-
-<!-- Quick Stats -->
-<div class="row justify-content-center g-3 mb-4">
-    <div class="col-6 col-md-6 fade-in-up">
-        <div class="glass-card stat-card">
-            <div class="stat-icon {% if has_x %}green{% else %}orange{% endif %}">
-                <i class="bi bi-{% if has_x %}check-circle-fill{% else %}exclamation-circle{% endif %}"></i>
+<div class="row g-4 mb-5">
+    <!-- Data Readiness Status -->
+    <div class="col-xl-4 col-lg-12 fade-in-up" style="animation-delay: 0.1s;">
+        <h5 class="status-section-title"><i class="bi bi-activity" style="color:var(--accent)"></i> Data Readiness</h5>
+        <div class="d-flex flex-column gap-3">
+            <div class="status-card {% if has_x %}active{% else %}pending{% endif %}">
+                <div class="status-icon-wrapper">
+                    <i class="bi bi-{% if has_x %}check2-all{% else %}hourglass-split{% endif %}"></i>
+                </div>
+                <div class="status-info">
+                    <h6>Class X Master</h6>
+                    <p>{% if has_x %}Result gazette uploaded{% else %}Waiting for gazette file{% endif %}</p>
+                </div>
+                <div class="status-badge">{% if has_x %}Loaded{% else %}Pending{% endif %}</div>
             </div>
-            <div class="stat-value" style="font-size:1.1rem">{% if has_x %}Loaded{% else %}Pending{% endif %}</div>
-            <div class="stat-label">Class X Data</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-6 fade-in-up">
-        <div class="glass-card stat-card">
-            <div class="stat-icon {% if has_xii %}green{% else %}orange{% endif %}">
-                <i class="bi bi-{% if has_xii %}check-circle-fill{% else %}exclamation-circle{% endif %}"></i>
-            </div>
-            <div class="stat-value" style="font-size:1.1rem">{% if has_xii %}Loaded{% else %}Pending{% endif %}</div>
-            <div class="stat-label">Class XII Data</div>
-        </div>
-    </div>
-</div>
 
-<!-- Quick Actions -->
-<div class="row g-3">
-    <div class="col-md-4 fade-in-up">
-        <div class="glass-card h-100 text-center" style="cursor:pointer" onclick="location.href='/upload'">
-            <div class="stat-icon purple mx-auto mb-3"><i class="bi bi-cloud-arrow-up-fill"></i></div>
-            <h6 style="font-weight:600">Upload Results</h6>
-            <p style="color:var(--text-muted);font-size:0.82rem">Upload CBSE gazette files or student master Excel sheets</p>
+            <div class="status-card {% if has_xii %}active{% else %}pending{% endif %}">
+                <div class="status-icon-wrapper">
+                    <i class="bi bi-{% if has_xii %}check2-all{% else %}hourglass-split{% endif %}"></i>
+                </div>
+                <div class="status-info">
+                    <h6>Class XII Master</h6>
+                    <p>{% if has_xii %}Result gazette uploaded{% else %}Waiting for gazette file{% endif %}</p>
+                </div>
+                <div class="status-badge">{% if has_xii %}Loaded{% else %}Pending{% endif %}</div>
+            </div>
         </div>
     </div>
-    {% if has_x %}
-    <div class="col-md-4 fade-in-up">
-        <div class="glass-card h-100 text-center" style="cursor:pointer" onclick="location.href='/analysis/CLASS_X'">
-            <div class="stat-icon green mx-auto mb-3"><i class="bi bi-bar-chart-line-fill"></i></div>
-            <h6 style="font-weight:600">Class X Analysis</h6>
-            <p style="color:var(--text-muted);font-size:0.82rem">View PI, grades, toppers & gender breakdown</p>
+
+    <!-- Quick Actions Grid -->
+    <div class="col-xl-8 col-lg-12 fade-in-up" style="animation-delay: 0.2s;">
+        <h5 class="status-section-title"><i class="bi bi-lightning-charge-fill" style="color:var(--warning)"></i> Quick
+            Actions</h5>
+        <div class="row g-3">
+            <div class="col-md-6 col-sm-6">
+                <div class="action-card upload" onclick="location.href='/upload'">
+                    <div class="action-header">
+                        <div class="action-icon"><i class="bi bi-cloud-arrow-up-fill"></i></div>
+                        <h5>Upload Data</h5>
+                    </div>
+                    <p>Upload new CBSE gazette files and parse the core results securely.</p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-sm-6">
+                <div class="action-card advanced" onclick="location.href='/advanced-analysis'">
+                    <div class="action-header">
+                        <div class="action-icon"><i class="bi bi-diagram-3-fill"></i></div>
+                        <h5>Advanced Analysis Setup</h5>
+                    </div>
+                    <p>Map subjects to teachers to unlock granular subject-wise and teacher-wise insights.</p>
+                </div>
+            </div>
+
+            {% if has_x %}
+            <div class="col-md-6 col-sm-6">
+                <div class="action-card analyze-x" onclick="location.href='/analysis/CLASS_X'">
+                    <div class="action-header">
+                        <div class="action-icon"><i class="bi bi-bar-chart-fill"></i></div>
+                        <h5>Class X Analysis</h5>
+                    </div>
+                    <p>Explore PI metrics, grades distribution, toppers, and failures breakdown.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if has_xii %}
+            <div class="col-md-6 col-sm-6">
+                <div class="action-card analyze-xii" onclick="location.href='/analysis/CLASS_XII'">
+                    <div class="action-header">
+                        <div class="action-icon"><i class="bi bi-pie-chart-fill"></i></div>
+                        <h5>Class XII Analysis</h5>
+                    </div>
+                    <p>Explore PI metrics, grades, toppers, and advanced stream-wise performance.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if not has_x and not has_xii %}
+            <div class="col-12 mt-2">
+                <div class="alert alert-warning border-0"
+                    style="background: rgba(245, 158, 11, 0.1); color: var(--warning); border-radius: 12px; padding: 1rem 1.5rem;">
+                    <i class="bi bi-info-circle-fill me-2"></i><strong>Almost there!</strong> Start by uploading your
+                    CBSE result gazette files to unlock the analysis tools.
+                </div>
+            </div>
+            {% endif %}
         </div>
     </div>
-    {% endif %}
-    {% if has_xii %}
-    <div class="col-md-4 fade-in-up">
-        <div class="glass-card h-100 text-center" style="cursor:pointer" onclick="location.href='/analysis/CLASS_XII'">
-            <div class="stat-icon teal mx-auto mb-3"><i class="bi bi-bar-chart-line-fill"></i></div>
-            <h6 style="font-weight:600">Class XII Analysis</h6>
-            <p style="color:var(--text-muted);font-size:0.82rem">View PI, grades, toppers & stream breakdown</p>
-        </div>
-    </div>
-    {% endif %}
-    {% if not has_x and not has_xii %}
-    <div class="col-md-8 fade-in-up">
-        <div class="glass-card h-100 text-center empty-state" style="padding:2rem">
-            <div class="empty-icon"><i class="bi bi-inbox"></i></div>
-            <h5>No Results Loaded</h5>
-            <p>Upload CBSE gazette text files from the Upload page to start analyzing.</p>
-            <a href="/upload" class="btn btn-primary-custom mt-2"><i class="bi bi-cloud-arrow-up me-1"></i>Go to Upload</a>
-        </div>
-    </div>
-    {% endif %}
 </div>
 {% endblock %}

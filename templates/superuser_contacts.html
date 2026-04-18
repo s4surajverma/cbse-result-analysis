@@ -30,12 +30,12 @@
             <table class="table table-hover table-striped align-middle mb-0">
                 <thead class="table-dark">
                     <tr>
-                        <th class="ps-4">No.</th>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Phone</th>
-                        <th style="width: 40%;">Message/Feedback</th>
-                        <th>Submitted At (IST)</th>
+                        <th class="ps-4" style="width: 5%;">No.</th>
+                        <th style="width: 15%;">Name</th>
+                        <th style="width: 15%;">Designation & Vidyalaya</th>
+                        <th style="width: 15%;">Email & Phone</th>
+                        <th style="width: 35%;">Message/Feedback</th>
+                        <th style="width: 15%;">Submitted At (IST)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -43,8 +43,14 @@
                     <tr>
                         <td class="ps-4 text-secondary">{{ loop.index }}</td>
                         <td class="fw-bold">{{ msg.name }}</td>
-                        <td><a href="mailto:{{ msg.email }}" class="text-decoration-none">{{ msg.email }}</a></td>
-                        <td>{{ msg.phone if msg.phone else '<span class="text-muted fst-italic">Not Provided</span>'|safe }}</td>
+                        <td>
+                            <div class="fw-medium text-dark">{{ msg.designation }}</div>
+                            <div class="small text-secondary">{{ msg.vidyalaya_name }}</div>
+                        </td>
+                        <td>
+                            <div><a href="mailto:{{ msg.email }}" class="text-decoration-none small">{{ msg.email }}</a></div>
+                            <div class="small text-secondary mt-1">{{ msg.phone if msg.phone else '<span class="text-muted fst-italic">No Phone</span>'|safe }}</div>
+                        </td>
                         <td>
                             <div style="max-height: 100px; overflow-y: auto;" class="pe-2 small">
                                 {{ msg.message }}

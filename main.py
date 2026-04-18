@@ -48,8 +48,9 @@ from core.template_generator import (
     generate_mapping_template,
     generate_student_template,
 )
+from core.teacher_aggregation import aggregate_teacher_data
 from database import Base, engine, get_db, init_db, safe_execute
-from models import SchoolInfo, Student, UploadLog, ContactMessage
+from models import SchoolInfo, Student, Teacher, SubjectTeacherMapping, UploadLog, ContactMessage
 from sqlalchemy import desc
 from datetime import datetime, timedelta
 
@@ -121,18 +122,18 @@ def _get_calculated(request: Request, db: Session, class_level: str, calc_mode: 
         return None
 
     data = copy.deepcopy(raw_data)
-    master_rows = safe_execute(db, lambda: db.query(Student).filter(Student.class_level == class_level).all())
-    if master_rows:
-        master_map = {s.roll_no: s for s in master_rows}
+    session_students = user_data[session_id].get("students", {})
+    
+    if session_students:
         for s in data:
             roll = s.get("roll_no")
-            if roll in master_map:
-                m = master_map[roll]
-                if m.section: s["section"] = m.section
-                if m.shift: s["shift"] = m.shift
-                if m.stream: s["stream"] = m.stream
-                if m.gender: s["gender"] = m.gender
-                if m.name: s["name"] = m.name
+            if roll in session_students:
+                m = session_students[roll]
+                if m.get("section"): s["section"] = m.get("section")
+                if m.get("shift"): s["shift"] = m.get("shift")
+                if m.get("stream"): s["stream"] = m.get("stream")
+                if m.get("gender"): s["gender"] = m.get("gender")
+                if m.get("name"): s["name"] = m.get("name")
     return calculate_batch_pi(data, class_level, calc_mode)
 
 
@@ -154,7 +155,10 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
     user_session_data = user_data.get(session_id, {})
     has_x = "CLASS_X" in user_session_data
     has_xii = "CLASS_XII" in user_session_data
-    student_count = safe_execute(db, lambda: db.query(Student).count())
+    
+    # Dashboard stats should only come from CBSE gazette file
+    cbse_student_count = len(user_session_data.get("CLASS_X", [])) + len(user_session_data.get("CLASS_XII", []))
+    
     meta = _get_meta(request)
     return templates.TemplateResponse(
         request,
@@ -163,7 +167,8 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
             "school": school,
             "has_x": has_x,
             "has_xii": has_xii,
-            "student_count": student_count,
+            "student_count": cbse_student_count,
+            "meta": meta,
             "school_name": meta.get('school_name', ''),
             "exam_year": meta.get('exam_year', ''),
         },
@@ -181,41 +186,7 @@ async def upload_page(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "upload.html", {"has_x": has_x, "has_xii": has_xii})
 
 
-# Combined Analysis (both classes on one page) — must be before {class_level} routes
 
-@app.get('/analysis/combined', response_class=HTMLResponse)
-async def combined_analysis_page(request: Request, db: Session = Depends(get_db)):
-    school = safe_execute(db, lambda: db.query(SchoolInfo).filter(SchoolInfo.id == 1).first())
-    school_name = school.kv_name if school else 'Unknown KV'
-
-    result = {'no_data': True, 'school_name': school_name}
-    meta = _get_meta(request)
-    result['exam_year'] = meta.get('exam_year', '')
-    result['school_name'] = meta.get('school_name', school_name)
-
-    for cls in ('CLASS_X', 'CLASS_XII'):
-        calculated = _get_calculated(request, db, cls)
-        if calculated:
-            result['no_data'] = False
-            kv_agg = aggregate_kv_data(calculated, result['school_name'])
-            key = 'x' if cls == 'CLASS_X' else 'xii'
-            result[f'{key}_summary'] = kv_agg['school_summary']
-            result[f'{key}_grade_dist'] = kv_agg['grade_distribution']
-            result[f'{key}_gender'] = kv_agg['gender_breakdown']
-            result[f'{key}_has_ai'] = kv_agg.get('has_ai', False)
-            if cls == 'CLASS_XII':
-                result['xii_streams'] = aggregate_stream_wise(calculated)
-
-    try:
-        _tpl = templates.env.get_template('combined.html')
-        # templates.TemplateResponse does lots of Starlette magical context injection
-        # so we inject request into context explicitly to test rendering.
-        result['request'] = request
-        _rendered = _tpl.render(result)
-        return HTMLResponse(_rendered)
-    except Exception as e:
-        import traceback
-        return HTMLResponse(f"<pre>{traceback.format_exc()}</pre>", status_code=500)
 
 
 def _get_extra_subjects(request: Request, class_level: str):
@@ -559,15 +530,23 @@ async def upload_result(
     existing_meta = user_data[session_id].get('meta', {})
     existing_school_code = existing_meta.get('school_code')
     new_school_code = metadata.get('school_code')
+    existing_exam_year = existing_meta.get('exam_year')
+    new_exam_year = metadata.get('exam_year')
     has_class_data = "CLASS_X" in user_data[session_id] or "CLASS_XII" in user_data[session_id]
     
-    if has_class_data and existing_school_code and new_school_code:
-        if str(existing_school_code).strip() != str(new_school_code).strip():
+    if has_class_data:
+        if existing_school_code and new_school_code and str(existing_school_code).strip() != str(new_school_code).strip():
             existing_school_name = existing_meta.get('school_name', 'Unknown KV')
             new_school_name = metadata.get('school_name', 'Unknown KV')
             error_msg = f"School mismatch! Uploaded file belongs to '{new_school_name}' (Code: {new_school_code}), " \
                         f"but session contains data for '{existing_school_name}' (Code: {existing_school_code}). " \
                         f"Either upload files of the same school or delete existing data first."
+            return JSONResponse({"error": error_msg}, status_code=400)
+            
+        if existing_exam_year and new_exam_year and str(existing_exam_year).strip() != str(new_exam_year).strip():
+            error_msg = f"Exam year mismatch! Uploaded file is for year '{new_exam_year}', " \
+                        f"but session contains data for year '{existing_exam_year}'. " \
+                        f"Either upload files of the same exam year or delete existing data first."
             return JSONResponse({"error": error_msg}, status_code=400)
 
     user_data[session_id][effective_class_level] = calculated
@@ -609,6 +588,12 @@ async def delete_results(request: Request, class_level: str, db: Session = Depen
     session_id = request.session.get("session_id")
     if session_id in user_data and class_level in user_data[session_id]:
         del user_data[session_id][class_level]
+        
+        # If no class data remains, clear the metadata (school name, exam year)
+        if "CLASS_X" not in user_data[session_id] and "CLASS_XII" not in user_data[session_id]:
+            if "meta" in user_data[session_id]:
+                del user_data[session_id]["meta"]
+                
     return JSONResponse({"success": True})
 
 
@@ -784,7 +769,388 @@ async def export_combined_results(request: Request, db: Session = Depends(get_db
         background=BackgroundTask(os.remove, tmp.name),
     )
 
+# ---------------------------------------------------------------------------
+# Manage Data — Students, Teachers, Subject-Teacher Mapping
+# ---------------------------------------------------------------------------
+
+@app.get("/advanced-analysis", response_class=HTMLResponse)
+async def manage_page(request: Request, db: Session = Depends(get_db)):
+    session_id = request.session.get("session_id")
+    session_students = user_data.get(session_id, {}).get("students", {})
+    session_teachers = user_data.get(session_id, {}).get("teachers", {})
+    session_mappings = user_data.get(session_id, {}).get("mappings", [])
+
+    student_count = len(session_students)
+    student_x_count = sum(1 for s in session_students.values() if s.get("class_level") == "CLASS_X")
+    student_xii_count = sum(1 for s in session_students.values() if s.get("class_level") == "CLASS_XII")
+    teacher_count = len(session_teachers)
+    mapping_count = len(session_mappings)
+
+    students_list = sorted(list(session_students.values()), key=lambda x: (x.get("class_level", ""), x.get("roll_no", "")))
+
+    # Build mapping list with teacher names
+    mappings_list = []
+    for m in session_mappings:
+        t_id = m.get("teacher_id")
+        t_name = session_teachers.get(t_id, {}).get("name", f"ID:{t_id}")
+        mappings_list.append({
+            "class_level": m.get("class_level"),
+            "section": m.get("section"),
+            "shift": m.get("shift"),
+            "subject_code": m.get("subject_code"),
+            "teacher_id": t_id,
+            "teacher_name": t_name,
+        })
+        
+    # Sort mappings for UI presentation
+    mappings_list.sort(key=lambda x: (x["class_level"] or "", x["section"] or "", x["shift"] or 0, x["subject_code"] or ""))
+
+    return templates.TemplateResponse(request, "advanced_analysis.html", {
+        "student_count": student_count,
+        "student_x_count": student_x_count,
+        "student_xii_count": student_xii_count,
+        "teacher_count": teacher_count,
+        "mapping_count": mapping_count,
+        "students_list": students_list,
+        "mappings_list": mappings_list,
+    })
+
+
+# --- Student Template Download ---
+@app.get("/api/advanced-analysis/students/template")
+async def download_student_template(request: Request, db: Session = Depends(get_db)):
+    session_id = request.session.get("session_id")
+    prefill_data = None
+    if session_id and session_id in user_data:
+        prefill_data = {}
+        for cls in ("CLASS_X", "CLASS_XII"):
+            raw = user_data[session_id].get(cls)
+            if raw:
+                prefill_data[cls] = [
+                    {"roll_no": s.get("roll_no"), "name": s.get("name"), "gender": s.get("gender", "")}
+                    for s in raw
+                ]
+
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
+    tmp.close()
+    meta = _get_meta(request)
+    session_str = meta.get("exam_year", "")
+    success, msg = generate_student_template(tmp.name, session_str=session_str, prefill_data=prefill_data)
+    if not success:
+        return JSONResponse({"error": msg}, status_code=500)
+    return FileResponse(tmp.name, filename="Student_Master_Template.xlsx",
+                        background=BackgroundTask(os.remove, tmp.name))
+
+
+# --- Student Upload & Import ---
+@app.post("/api/advanced-analysis/students/upload")
+async def upload_students(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    import openpyxl
+    content = await file.read()
+
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
+    tmp.write(content)
+    tmp.close()
+
+    try:
+        wb = openpyxl.load_workbook(tmp.name)
+    except Exception as e:
+        os.remove(tmp.name)
+        return JSONResponse({"error": f"Cannot read Excel file: {str(e)}"}, status_code=400)
+
+    imported = 0
+    skipped = 0
+    errors = []
+
+    sheet_map = {"CLASS X": "CLASS_X", "CLASS XII": "CLASS_XII"}
+
+    for sheet_name, class_level in sheet_map.items():
+        if sheet_name not in wb.sheetnames:
+            continue
+        ws = wb[sheet_name]
+        for row_idx in range(5, ws.max_row + 1):  # Data starts at row 5
+            roll_no = ws.cell(row=row_idx, column=1).value
+            if not roll_no:
+                continue
+            roll_no = str(roll_no).strip()
+
+            session_id = request.session.get("session_id")
+            if session_id not in user_data:
+                user_data[session_id] = {}
+            if "students" not in user_data[session_id]:
+                user_data[session_id]["students"] = {}
+
+            # Check if already exists — skip duplicates
+            if roll_no in user_data[session_id]["students"]:
+                skipped += 1
+                continue
+
+            name = str(ws.cell(row=row_idx, column=2).value or "").strip()
+            gender_raw = str(ws.cell(row=row_idx, column=3).value or "").strip()
+            gender = "M" if gender_raw.lower() in ("boy", "m", "male") else "F" if gender_raw.lower() in ("girl", "f", "female") else ""
+            section = str(ws.cell(row=row_idx, column=4).value or "A").strip().upper()
+
+            if class_level == "CLASS_XII":
+                stream = str(ws.cell(row=row_idx, column=5).value or "").strip()
+                shift_val = ws.cell(row=row_idx, column=6).value
+            else:
+                stream = ""
+                shift_val = ws.cell(row=row_idx, column=5).value
+
+            try:
+                shift = int(shift_val) if shift_val else 1
+            except (ValueError, TypeError):
+                shift = 1
+
+            user_data[session_id]["students"][roll_no] = {
+                "roll_no": roll_no,
+                "class_level": class_level,
+                "name": name,
+                "gender": gender,
+                "section": section,
+                "shift": shift,
+                "stream": stream,
+            }
+            imported += 1
+
+    os.remove(tmp.name)
+    return JSONResponse({
+        "success": True,
+        "message": f"Imported {imported} students. Skipped {skipped} duplicates.",
+    })
+
+
+# --- Student Delete ---
+@app.post("/api/advanced-analysis/students/delete")
+async def delete_all_students(request: Request, db: Session = Depends(get_db)):
+    try:
+        session_id = request.session.get("session_id")
+        count = 0
+        if session_id in user_data and "students" in user_data[session_id]:
+            count = len(user_data[session_id]["students"])
+            user_data[session_id]["students"] = {}
+        return JSONResponse({"success": True, "message": f"Deleted {count} student records."})
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+# --- Mapping Template Download ---
+@app.get("/api/advanced-analysis/mapping/template/{class_level}")
+async def download_mapping_template(request: Request, class_level: str, db: Session = Depends(get_db)):
+    if class_level not in ("CLASS_X", "CLASS_XII"):
+        return JSONResponse({"error": "Invalid class level"}, status_code=400)
+
+    # Gather subjects from parsed result data
+    session_id = request.session.get("session_id")
+    subjects = {}
+    sections = set()
+
+    if session_id and session_id in user_data:
+        raw = user_data[session_id].get(class_level, [])
+        for s in raw:
+            sec = s.get("section", "A")
+            if sec:
+                sections.add(sec.upper())
+            for sub in s.get("subjects", []):
+                code = str(sub.get("subject_code", "")).strip()
+                if code and code not in subjects:
+                    name = get_subject_name(class_level, code) or code
+                    subjects[code] = name
+
+    if not sections:
+        sections = {"A", "B", "C", "D"}
+    if not subjects:
+        subjects = {"000": "No subjects found — upload result data first"}
+
+    sections_sorted = sorted(sections)
+
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
+    tmp.close()
+    success, msg = generate_mapping_template(tmp.name, class_level, subjects, sections_sorted)
+    if not success:
+        return JSONResponse({"error": msg}, status_code=500)
+
+    class_label = "Class_X" if class_level == "CLASS_X" else "Class_XII"
+    return FileResponse(tmp.name, filename=f"Mapping_Template_{class_label}.xlsx",
+                        background=BackgroundTask(os.remove, tmp.name))
+
+
+# --- Mapping Upload & Import ---
+@app.post("/api/advanced-analysis/mapping/upload")
+async def upload_mapping(
+    request: Request,
+    file: UploadFile = File(...),
+    class_level: str = Form("CLASS_X"),
+    db: Session = Depends(get_db),
+):
+    import openpyxl
+    if class_level not in ("CLASS_X", "CLASS_XII"):
+        return JSONResponse({"error": "Invalid class level"}, status_code=400)
+
+    content = await file.read()
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
+    tmp.write(content)
+    tmp.close()
+
+    try:
+        wb = openpyxl.load_workbook(tmp.name)
+    except Exception as e:
+        os.remove(tmp.name)
+        return JSONResponse({"error": f"Cannot read Excel file: {str(e)}"}, status_code=400)
+
+    ws = wb.active
+    imported = 0
+    skipped = 0
+    errors = []
+
+    # Read subject codes from header row (row 3, starting col 3)
+    subject_cols = {}
+    for col_idx in range(3, ws.max_column + 1):
+        header_val = str(ws.cell(row=3, column=col_idx).value or "").strip()
+        if not header_val:
+            continue
+        # Extract subject code from header like "Math\n(041)"
+        if "(" in header_val and ")" in header_val:
+            code = header_val.split("(")[-1].replace(")", "").strip()
+        else:
+            code = header_val
+        subject_cols[col_idx] = code
+
+    session_id = request.session.get("session_id")
+    if session_id not in user_data:
+        user_data[session_id] = {}
+        
+    if "teachers" not in user_data[session_id]:
+        user_data[session_id]["teachers"] = {}
+    if "mappings" not in user_data[session_id]:
+        user_data[session_id]["mappings"] = []
+    if "teacher_seq_id" not in user_data[session_id]:
+        user_data[session_id]["teacher_seq_id"] = 1
+
+    # Build teacher lookup by emp_code and name
+    all_teachers_by_code = {t["emp_code"]: t["id"] for t in user_data[session_id]["teachers"].values() if getattr(t, "emp_code", None) or t.get("emp_code")}
+    all_teachers_by_name = {t["name"]: t["id"] for t in user_data[session_id]["teachers"].values() if getattr(t, "name", None) or t.get("name")}
+    teachers_created = 0
+
+    for row_idx in range(4, ws.max_row + 1):
+        section = ws.cell(row=row_idx, column=1).value
+        shift_val = ws.cell(row=row_idx, column=2).value
+        if not section:
+            continue
+        section = str(section).strip().upper()
+        try:
+            shift = int(shift_val) if shift_val else 1
+        except (ValueError, TypeError):
+            shift = 1
+
+        for col_idx, sub_code in subject_cols.items():
+            teacher_ref = ws.cell(row=row_idx, column=col_idx).value
+            if not teacher_ref:
+                continue
+            teacher_ref = str(teacher_ref).strip()
+
+            # Resolve teacher_id: try emp_code first, then name
+            teacher_id = all_teachers_by_code.get(teacher_ref) or all_teachers_by_name.get(teacher_ref)
+
+            # Auto-create teacher if not found
+            if not teacher_id:
+                teacher_id = user_data[session_id]["teacher_seq_id"]
+                user_data[session_id]["teacher_seq_id"] += 1
+                
+                new_teacher = {
+                    "id": teacher_id,
+                    "emp_code": teacher_ref,
+                    "name": teacher_ref,
+                    "designation": "",
+                    "assigned_shift": shift,
+                }
+                user_data[session_id]["teachers"][teacher_id] = new_teacher
+                all_teachers_by_code[teacher_ref] = teacher_id
+                all_teachers_by_name[teacher_ref] = teacher_id
+                teachers_created += 1
+
+            # Check if mapping already exists
+            existing = any(
+                m["class_level"] == class_level and 
+                m["section"] == section and 
+                m["shift"] == shift and 
+                m["subject_code"] == sub_code and 
+                m["teacher_id"] == teacher_id 
+                for m in user_data[session_id]["mappings"]
+            )
+            if existing:
+                skipped += 1
+                continue
+
+            new_mapping = {
+                "class_level": class_level,
+                "section": section,
+                "shift": shift,
+                "subject_code": sub_code,
+                "teacher_id": teacher_id,
+            }
+            user_data[session_id]["mappings"].append(new_mapping)
+            imported += 1
+
+    os.remove(tmp.name)
+    msg = f"Imported {imported} mappings. Skipped {skipped} duplicates."
+    if teachers_created:
+        msg += f" Auto-created {teachers_created} new teacher(s)."
+    if errors:
+        msg += f" Warnings: {'; '.join(errors[:5])}"
+        if len(errors) > 5:
+            msg += f" ... and {len(errors) - 5} more."
+    return JSONResponse({"success": True, "message": msg})
+
+
+# --- Mapping Delete ---
+@app.post("/api/advanced-analysis/mapping/delete")
+async def delete_all_mappings(request: Request, db: Session = Depends(get_db)):
+    try:
+        session_id = request.session.get("session_id")
+        mapping_count = 0
+        teacher_count = 0
+        
+        if session_id in user_data:
+            mapping_count = len(user_data[session_id].get("mappings", []))
+            teacher_count = len(user_data[session_id].get("teachers", {}))
+            user_data[session_id]["mappings"] = []
+            user_data[session_id]["teachers"] = {}
+            
+        return JSONResponse({"success": True, "message": f"Deleted {mapping_count} mapping(s) and {teacher_count} teacher(s)."})
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+# ---------------------------------------------------------------------------
+# Teacher-wise Analysis
+# ---------------------------------------------------------------------------
+
+@app.get("/analysis/{class_level}/teachers", response_class=HTMLResponse)
+async def teacher_analysis_page(request: Request, class_level: str, db: Session = Depends(get_db)):
+    if class_level not in ("CLASS_X", "CLASS_XII"):
+        raise HTTPException(404, "Invalid class level")
+    calculated = _get_calculated(request, db, class_level)
+    teacher_agg = {}
+    if calculated:
+        session_id = request.session.get("session_id")
+        session_mappings = user_data.get(session_id, {}).get("mappings", [])
+        session_teachers = user_data.get(session_id, {}).get("teachers", {})
+        teacher_agg = aggregate_teacher_data(calculated, class_level, session_mappings, session_teachers)
+    return templates.TemplateResponse(
+        request,
+        "teacher_analysis.html",
+        {
+            "class_level": class_level,
+            "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
+            "teacher_data": teacher_agg,
+            "no_data": not calculated,
+        },
+    )
+
+
 # --- About & Contact ---
+
 
 @app.get("/contact", response_class=HTMLResponse)
 async def contact_page(request: Request):
@@ -794,6 +1160,8 @@ async def contact_page(request: Request):
 async def submit_contact(
     request: Request,
     name: str = Form(...),
+    designation: str = Form(...),
+    vidyalaya_name: str = Form(...),
     email: str = Form(...),
     message: str = Form(...),
     phone: Optional[str] = Form(None),
@@ -802,6 +1170,8 @@ async def submit_contact(
     try:
         new_msg = ContactMessage(
             name=name,
+            designation=designation,
+            vidyalaya_name=vidyalaya_name,
             email=email,
             phone=phone,
             message=message

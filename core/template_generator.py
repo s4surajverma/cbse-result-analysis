@@ -163,6 +163,13 @@ def generate_mapping_template(file_path, class_level, subjects, sections):
         ws['A1'] = f"Subject-Teacher Mapping for {class_level}"
         ws['A1'].font = Font(bold=True, size=14)
         
+        instruction_text = "Instructions: For each Section and Shift, enter the Teacher's Employee Code or Name or Combination of Emp Code and Name or Name and Designation under the respective subject column."
+        ws['A2'] = instruction_text
+        ws['A2'].font = Font(italic=True, color="555555")
+        # Estimate number of columns, at least span 5 to ensure it fits well
+        span_cols = max(len(subjects) + 2, 5)
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=span_cols)
+        
         ws['A3'] = "Section"
         ws['B3'] = "Shift"
         
@@ -176,6 +183,8 @@ def generate_mapping_template(file_path, class_level, subjects, sections):
             cell.alignment = Alignment(wrap_text=True, horizontal='center')
             cell.font = Font(bold=True)
             cell.fill = PatternFill(start_color="8EA9DB", end_color="8EA9DB", fill_type="solid")
+            letter = get_column_letter(col_idx)
+            ws.column_dimensions[letter].width = 30
             col_idx += 1
             
         row_idx = 4

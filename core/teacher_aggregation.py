@@ -70,40 +70,34 @@ def _gender_targets(block, gender):
     return targets
 
 
-def aggregate_teacher_data(students_data, class_level, db):
+def aggregate_teacher_data(students_data, class_level, session_mappings, session_teachers):
     """
     Aggregate student results into per-teacher statistics.
-    Uses SQLAlchemy session to query teacher & mapping data.
+    Uses pure session dictionary and lists.
     """
-    from models import Teacher, SubjectTeacherMapping
-
     if not students_data:
         return {}
 
     # Build mapping dict: (section, shift, subject_code) -> teacher_id
-    mappings = db.query(SubjectTeacherMapping).filter(
-        SubjectTeacherMapping.class_level == class_level
-    ).all()
     mapping_dict = {}
-    for m in mappings:
-        key = (m.section, m.shift, m.subject_code)
-        mapping_dict[key] = m.teacher_id
+    for m in session_mappings:
+        if m.get("class_level") == class_level:
+            key = (m.get("section", ""), m.get("shift", 1), m.get("subject_code", ""))
+            mapping_dict[key] = m.get("teacher_id")
 
     if not mapping_dict:
         return {}
 
-    # Build teacher info dict
-    all_teachers = {t.id: t for t in db.query(Teacher).all()}
-
+    all_teachers = session_teachers
     teacher_data = {}
 
     def _ensure_teacher(tid):
         if tid not in teacher_data:
-            t = all_teachers.get(tid)
+            t = all_teachers.get(tid, {})
             teacher_data[tid] = {
-                "name": t.name if t else f"Unknown ({tid})",
-                "designation": t.designation if t else "",
-                "emp_code": t.emp_code if t else "",
+                "name": t.get("name") if t.get("name") else f"Unknown ({tid})",
+                "designation": t.get("designation", ""),
+                "emp_code": t.get("emp_code", ""),
                 "overall": _empty_gender_block(),
                 "subjects": {},
                 "sections": {},

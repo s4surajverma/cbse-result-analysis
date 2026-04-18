@@ -68,7 +68,7 @@ class SubjectTeacherMapping(Base):
     teacher_id = Column(Integer, ForeignKey("teachers_master.id"))
 
     __table_args__ = (
-        UniqueConstraint("class_level", "section", "shift", "subject_code"),
+        UniqueConstraint("class_level", "section", "shift", "subject_code", "teacher_id"),
     )
 
 
@@ -86,6 +86,8 @@ class ContactMessage(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(255), nullable=False)
+    designation = Column(String(255), nullable=False, server_default="")
+    vidyalaya_name = Column(String(255), nullable=False, server_default="")
     email = Column(String(255), nullable=False)
     phone = Column(String(50), nullable=True)
     message = Column(Text, nullable=False)

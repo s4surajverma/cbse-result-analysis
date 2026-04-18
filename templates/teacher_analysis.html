@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Teacher Analysis — {{ class_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-person-workspace me-2"></i>Teacher-wise Analysis — {{ class_label }}</h2>
+    <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+</div>
+
+{% if no_data %}
+<div class="alert alert-warning"><i class="bi bi-info-circle me-2"></i>No result data loaded. Please upload a CBSE gazette file first.</div>
+{% elif not teacher_data %}
+<div class="glass-card-static text-center" style="padding:3rem">
+    <div class="empty-icon mb-3"><i class="bi bi-diagram-3" style="font-size:3rem;color:var(--text-muted)"></i></div>
+    <h5 style="color:var(--text-secondary);font-weight:600">No Mapping Data Available</h5>
+    <p style="color:var(--text-muted);font-size:0.9rem">Subject-teacher mapping has not been configured yet. Import teacher data and create subject-section mappings to enable teacher-wise analysis.</p>
+    <a href="/advanced-analysis" class="btn btn-primary-custom mt-2"><i class="bi bi-database-gear me-1"></i>Go to Advanced Analysis Setup</a>
+</div>
+{% else %}
+
+<!-- Summary Stats -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3 fade-in-up">
+        <div class="glass-card stat-card">
+            <div class="stat-icon purple"><i class="bi bi-people-fill"></i></div>
+            <div class="stat-value" style="font-size:1.5rem">{{ teacher_data|length }}</div>
+            <div class="stat-label">Teachers Mapped</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 fade-in-up">
+        <div class="stat-value" style="font-size:0.85rem;color:var(--text-muted);text-align:center;padding-top:1rem">
+            Click on a teacher card below to expand detailed subject &amp; section analysis.
+        </div>
+    </div>
+</div>
+
+<!-- Teacher Accordion -->
+<div class="accordion" id="teacherAccordion">
+{% for tid, t in teacher_data.items() %}
+<div class="glass-card-static mb-3 fade-in-up">
+    <div class="d-flex justify-content-between align-items-center" style="cursor:pointer" data-bs-toggle="collapse" data-bs-target="#teacher_{{ tid }}" aria-expanded="false">
+        <div>
+            <h5 class="mb-1" style="font-weight:600">
+                <i class="bi bi-person-circle me-2" style="color:var(--primary-light)"></i>{{ t.name }}
+            </h5>
+            <span class="small" style="color:var(--text-muted)">
+                {{ t.designation }}{% if t.emp_code %} &middot; {{ t.emp_code }}{% endif %}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            {% set ov = t.overall.Total %}
+            <div class="text-end">
+                <div style="font-size:0.8rem;color:var(--text-muted)">Overall</div>
+                <div style="font-weight:700;color:var(--text-primary)">{{ ov.appeared }} students</div>
+            </div>
+            <div class="text-end">
+                <div style="font-size:0.8rem;color:var(--text-muted)">Pass%</div>
+                <div style="font-weight:700;color:{% if ov.pass_percentage >= 90 %}var(--success){% elif ov.pass_percentage >= 75 %}var(--accent){% elif ov.pass_percentage >= 50 %}var(--warning){% else %}var(--danger){% endif %}">{{ ov.pass_percentage|format_number }}%</div>
+            </div>
+            <div class="text-end">
+                <div style="font-size:0.8rem;color:var(--text-muted)">P.I.</div>
+                <div style="font-weight:700;color:var(--primary-light)">{{ ov.pi|format_number }}</div>
+            </div>
+            <i class="bi bi-chevron-down" style="color:var(--text-muted);font-size:1.2rem;transition:transform 0.3s"></i>
+        </div>
+    </div>
+
+    <div class="collapse" id="teacher_{{ tid }}">
+        <hr style="border-color:var(--border-color);margin:1rem 0">
+
+        <!-- Subject-wise Breakdown -->
+        {% if t.subjects %}
+        <h6 style="font-weight:600;color:var(--text-secondary);margin-bottom:0.75rem"><i class="bi bi-book me-2"></i>Subject-wise Performance</h6>
+        {% for sub_code, sub_data in t.subjects.items() %}
+        <div class="mb-3">
+            <div class="small fw-bold mb-2" style="color:var(--accent)">{{ sub_data.subject_name }} ({{ sub_code }})</div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Appeared</th><th>Passed</th><th>Comp</th><th>Fail</th>
+                            <th>Pass%</th><th>P.I.</th>
+                            <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Marks % Between</th>
+                            <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cat_name in ["Boys", "Girls", "Total"] %}
+                        {% set s = sub_data[cat_name] %}
+                        <tr{% if cat_name == "Total" %} class="fw-bold table-active"{% endif %}>
+                            <td>{{ cat_name }}</td>
+                            <td>{{ s.appeared }}</td><td>{{ s.passed }}</td><td>{{ s.comp }}</td><td>{{ s.fail }}</td>
+                            <td>{{ s.pass_percentage|format_number }}%</td>
+                            <td>{{ s.pi|format_number }}</td>
+                            <td>{{ s.buckets.get('90-100', 0) }}</td>
+                            <td>{{ s.buckets.get('75-89.9', 0) }}</td>
+                            <td>{{ s.buckets.get('60-74.9', 0) }}</td>
+                            <td>{{ s.buckets.get('45-59.9', 0) }}</td>
+                            <td>{{ s.buckets.get('33-44.9', 0) }}</td>
+                            <td>{{ s.buckets.get('< 33', 0) }}</td>
+                            {% for g in ["A1","A2","B1","B2","C1","C2","D1","D2","E"] %}
+                            <td>{{ s.grades.get(g, 0) }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        <!-- Section-wise Breakdown -->
+        {% if t.sections %}
+        <h6 style="font-weight:600;color:var(--text-secondary);margin-top:1.5rem;margin-bottom:0.75rem"><i class="bi bi-grid-3x3-gap me-2"></i>Section-wise Performance</h6>
+        {% for sec_name in t.sections_list %}
+        {% set sec_data = t.sections[sec_name] %}
+        <div class="mb-3">
+            <div class="small fw-bold mb-2" style="color:var(--success)">Section {{ sec_name }}</div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Appeared</th><th>Passed</th><th>Comp</th><th>Fail</th>
+                            <th>Pass%</th><th>P.I.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cat_name in ["Boys", "Girls", "Total"] %}
+                        {% set s = sec_data[cat_name] %}
+                        <tr{% if cat_name == "Total" %} class="fw-bold table-active"{% endif %}>
+                            <td>{{ cat_name }}</td>
+                            <td>{{ s.appeared }}</td><td>{{ s.passed }}</td><td>{{ s.comp }}</td><td>{{ s.fail }}</td>
+                            <td>{{ s.pass_percentage|format_number }}%</td>
+                            <td>{{ s.pi|format_number }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+</div>
+
+{% endif %}
+{% endblock %}
