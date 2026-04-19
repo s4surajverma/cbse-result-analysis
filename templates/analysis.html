@@ -80,7 +80,7 @@
             <thead>
                 <tr>
                     <th rowspan="2" colspan="2" class="align-middle">Class / Group</th>
-                    <th colspan="4" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of
+                    <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of
                         Students</th>
                     <th rowspan="2" class="align-middle">Pass%</th>
                     <th rowspan="2" class="align-middle">P.I.</th>
@@ -90,6 +90,8 @@
                     <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
                 </tr>
                 <tr>
+                    <th>Regd</th>
+                    <th>Abst</th>
                     <th>App</th>
                     <th>Pass</th>
                     <th>Comp</th>
@@ -115,6 +117,8 @@
                 <!-- Total row -->
                 <tr style="font-weight:700;background:rgba(99,102,241,0.08)" class="dyn-bkt-row" data-cat="Total">
                     <td colspan="2">{{ class_label }}</td>
+                    <td>{{ gender.Total.registered|default(summary.total_students) }}</td>
+                    <td>{{ summary.total_absent|default(0) }}</td>
                     <td>{{ summary.total_students }}</td>
                     <td>{{ summary.total_passed }}</td>
                     <td>{{ summary.total_comp }}</td>
@@ -135,6 +139,8 @@
                 <!-- Boys row -->
                 <tr class="dyn-bkt-row" data-cat="M">
                     <td colspan="2" style="padding-left:2rem">Boys</td>
+                    <td>{{ gender.M.registered|default(gender.M.appeared) }}</td>
+                    <td>{{ gender.M.absent|default(0) }}</td>
                     <td>{{ gender.M.appeared }}</td>
                     <td>{{ gender.M.passed }}</td>
                     <td>{{ gender.M.comp }}</td>
@@ -155,6 +161,8 @@
                 <!-- Girls row -->
                 <tr class="dyn-bkt-row" data-cat="F">
                     <td colspan="2" style="padding-left:2rem">Girls</td>
+                    <td>{{ gender.F.registered|default(gender.F.appeared) }}</td>
+                    <td>{{ gender.F.absent|default(0) }}</td>
                     <td>{{ gender.F.appeared }}</td>
                     <td>{{ gender.F.passed }}</td>
                     <td>{{ gender.F.comp }}</td>
@@ -184,6 +192,8 @@
                         style="vertical-align:middle;padding-left:2rem;font-style:italic;color:var(--accent-light)">{{
                         stream_name }}</td>{% endif %}
                     <td>{{ group_name }}</td>
+                    <td>{{ st.registered|default(st.appeared) }}</td>
+                    <td>{{ st.absent|default(0) }}</td>
                     <td>{{ st.appeared }}</td>
                     <td>{{ st.passed }}</td>
                     <td>{{ st.comp }}</td>

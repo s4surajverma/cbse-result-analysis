@@ -1,19 +1,38 @@
 """
 Teacher-wise Aggregation Engine (web version).
 Uses SQLAlchemy to query teacher & mapping data, then aggregates results.
+
+Single source of truth: CBSE gazette text file.
+The Excel import is used ONLY for mapping section/shift/gender onto students.
 """
 from core.subject_master import get_subject_name
 
 WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D1": 2, "D2": 1, "E": 0}
-FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F", "AB"}
+FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F"}
+
+# Status / grade values that indicate an absent student (from CBSE gazette)
+ABSENT_STATUSES = {"ABSENT", "AB", "ABST"}
+ABSENT_GRADES   = {"AB", "ABST", "ABSENT"}
 
 
 def _empty_stats():
     return {
-        "appeared": 0, "passed": 0, "comp": 0, "fail": 0,
+        "registered": 0,
+        "absent": 0,
+        "appeared": 0,
+        "passed": 0,
+        "comp": 0,
+        "fail": 0,
         "gp_sum": 0,
+        "gp_count": 0,
+        "max_marks": 0,
+        "min_marks": 999,
+        "total_marks_sum": 0,
         "grades": {g: 0 for g in WEIGHTS},
-        "buckets": {"90-100": 0, "75-89.9": 0, "60-74.9": 0, "45-59.9": 0, "33-44.9": 0},
+        "buckets": {
+            "90-100": 0, "75-89.9": 0, "60-74.9": 0,
+            "45-59.9": 0, "33-44.9": 0, "< 33": 0,
+        },
     }
 
 
@@ -21,25 +40,59 @@ def _empty_gender_block():
     return {"Boys": _empty_stats(), "Girls": _empty_stats(), "Total": _empty_stats()}
 
 
-def _update_stats(stats, grade, marks):
+def _update_stats(stats, grade, marks, result_status=""):
+    """
+    Update a stats bucket for one student/subject record.
+
+    result_status comes from the CBSE gazette file (PASS, COMP, ABSENT, etc.).
+    grade is the per-subject grade from the gazette.
+    marks is the per-subject numeric marks from the gazette.
+    """
+    stats["registered"] += 1
+
+    grade_upper  = grade.upper().strip() if grade else ""
+    status_upper = result_status.upper().strip() if result_status else ""
+
+    # --- Absent check (CBSE gazette result_status OR per-subject absent grade) ---
+    is_absent = (status_upper in ABSENT_STATUSES) or (grade_upper in ABSENT_GRADES)
+    if is_absent:
+        stats["absent"] += 1
+        return  # Absent students contribute only to registered + absent
+
+    # --- Appeared student ---
     stats["appeared"] += 1
-    grade_upper = grade.upper().strip() if grade else ""
-    is_passed = grade_upper not in FAIL_GRADES and grade_upper != ""
-    if is_passed:
-        stats["passed"] += 1
-    elif "COMP" in grade_upper:
+
+    if "COMP" in grade_upper:
         stats["comp"] += 1
+    elif grade_upper not in FAIL_GRADES and grade_upper != "":
+        stats["passed"] += 1
     else:
         stats["fail"] += 1
-    stats["gp_sum"] += WEIGHTS.get(grade_upper, 0)
+
+    # Grade-point accumulation (for PI)
+    if grade_upper in WEIGHTS:
+        stats["gp_sum"]   += WEIGHTS[grade_upper]
+        stats["gp_count"] += 1
+
     if grade_upper in stats["grades"]:
         stats["grades"][grade_upper] += 1
+
+    # --- Marks tracking ---
     try:
         m = int(marks) if str(marks).strip().isdigit() else 0
     except (ValueError, TypeError):
         m = 0
+
+    if m > 0:
+        if m > stats["max_marks"]:
+            stats["max_marks"] = m
+        if m < stats["min_marks"]:
+            stats["min_marks"] = m
+        stats["total_marks_sum"] += m
+
+    # --- Percentage buckets (based on raw subject marks) ---
     if m >= 90:
-        stats["buckets"]["90-100"] += 1
+        stats["buckets"]["90-100"]  += 1
     elif m >= 75:
         stats["buckets"]["75-89.9"] += 1
     elif m >= 60:
@@ -48,16 +101,26 @@ def _update_stats(stats, grade, marks):
         stats["buckets"]["45-59.9"] += 1
     elif m >= 33:
         stats["buckets"]["33-44.9"] += 1
+    else:
+        stats["buckets"]["< 33"]    += 1
 
 
 def _finalize_stats(stats):
-    app = stats["appeared"]
+    app      = stats["appeared"]
+    gp_count = stats.get("gp_count", 0)
+
     if app > 0:
         stats["pass_percentage"] = round((stats["passed"] / app) * 100, 2)
-        stats["pi"] = round((stats["gp_sum"] / (app * 8)) * 100, 2)
+        stats["pi"]              = round((stats["gp_sum"] / (gp_count * 8)) * 100, 2) if gp_count > 0 else 0.0
+        stats["avg_marks"]       = round(stats["total_marks_sum"] / app, 2)
     else:
         stats["pass_percentage"] = 0.0
-        stats["pi"] = 0.0
+        stats["pi"]              = 0.0
+        stats["avg_marks"]       = 0.0
+
+    # Reset sentinel min value when no marks were recorded
+    if stats.get("min_marks") == 999:
+        stats["min_marks"] = 0
 
 
 def _gender_targets(block, gender):
@@ -73,7 +136,9 @@ def _gender_targets(block, gender):
 def aggregate_teacher_data(students_data, class_level, session_mappings, session_teachers):
     """
     Aggregate student results into per-teacher statistics.
-    Uses pure session dictionary and lists.
+
+    Data source: students_data comes from the CBSE gazette file (parsed + PI-calculated).
+    session_mappings / session_teachers come from the Excel import (mapping only).
     """
     if not students_data:
         return {}
@@ -95,18 +160,19 @@ def aggregate_teacher_data(students_data, class_level, session_mappings, session
         if tid not in teacher_data:
             t = all_teachers.get(tid, {})
             teacher_data[tid] = {
-                "name": t.get("name") if t.get("name") else f"Unknown ({tid})",
+                "name":        t.get("name") if t.get("name") else f"Unknown ({tid})",
                 "designation": t.get("designation", ""),
-                "emp_code": t.get("emp_code", ""),
-                "overall": _empty_gender_block(),
-                "subjects": {},
-                "sections": {},
+                "emp_code":    t.get("emp_code", ""),
+                "overall":     _empty_gender_block(),
+                "subjects":    {},
+                "sections":    {},
             }
 
     def _ensure_subject(tid, sub_code, sub_name):
         if sub_code not in teacher_data[tid]["subjects"]:
             teacher_data[tid]["subjects"][sub_code] = {
-                "subject_name": sub_name, "subject_code": sub_code,
+                "subject_name": sub_name,
+                "subject_code": sub_code,
                 **_empty_gender_block(),
             }
 
@@ -120,29 +186,32 @@ def aggregate_teacher_data(students_data, class_level, session_mappings, session
             shift = int(student.get("shift", 1))
         except (ValueError, TypeError):
             shift = 1
-        gender = student.get("gender", "M")
+        gender        = student.get("gender", "M")
+        result_status = str(student.get("result_status", "")).strip()
 
         for sub in student.get("subjects", []):
             sub_code = str(sub.get("subject_code", ""))
-            grade = str(sub.get("grade", "")).strip()
-            marks = sub.get("marks", 0)
-            tid = mapping_dict.get((section, shift, sub_code))
+            grade    = str(sub.get("grade", "")).strip()
+            marks    = sub.get("marks", 0)
+            tid      = mapping_dict.get((section, shift, sub_code))
             if not tid:
-                continue  # Skip unmapped
+                continue  # Skip unmapped subjects
+
             _ensure_teacher(tid)
             sub_name = sub.get("subject_name", "") or get_subject_name(class_level, sub_code)
             _ensure_subject(tid, sub_code, sub_name)
             _ensure_section(tid, section)
 
+            # Pass result_status so absent students are handled correctly
             for t in _gender_targets(teacher_data[tid]["overall"], gender):
-                _update_stats(t, grade, marks)
+                _update_stats(t, grade, marks, result_status)
             sub_block = teacher_data[tid]["subjects"][sub_code]
             for t in _gender_targets(sub_block, gender):
-                _update_stats(t, grade, marks)
+                _update_stats(t, grade, marks, result_status)
             for t in _gender_targets(teacher_data[tid]["sections"][section], gender):
-                _update_stats(t, grade, marks)
+                _update_stats(t, grade, marks, result_status)
 
-    # Finalize
+    # Finalize all stat blocks
     for tid, tdata in teacher_data.items():
         for s in tdata["overall"].values():
             _finalize_stats(s)

@@ -689,7 +689,12 @@ def _get_export_data(request: Request, db: Session, class_level: str):
     students_a1_main = get_a1_main_students(calc, class_level)
     students_a1_best5 = get_a1_best5_students(calc, class_level)
     failure_analysis_data = get_failure_analysis(calc, class_level)
-    teacher_data = {}
+
+    # Aggregate teacher data from session mappings (Excel import is mapping only — not calculation source)
+    session_id = request.session.get("session_id")
+    session_mappings = user_data.get(session_id, {}).get("mappings", [])
+    session_teachers  = user_data.get(session_id, {}).get("teachers", {})
+    teacher_data = aggregate_teacher_data(calc, class_level, session_mappings, session_teachers) if session_mappings else {}
 
     return {
         "students": calc,

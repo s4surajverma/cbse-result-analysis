@@ -550,22 +550,33 @@ let selectedClassLevel = 'CLASS_X';
 
 function switchTab(tab) {
     const studentsPane = document.getElementById('studentsPane');
-    const mappingPane = document.getElementById('mappingPane');
+    const mappingPane  = document.getElementById('mappingPane');
     const step1 = document.getElementById('step1Btn');
     const step2 = document.getElementById('step2Btn');
 
     if (tab === 'students') {
         studentsPane.style.display = '';
-        mappingPane.style.display = 'none';
+        mappingPane.style.display  = 'none';
         step1.classList.add('active');
         step2.classList.remove('active');
     } else {
         studentsPane.style.display = 'none';
-        mappingPane.style.display = '';
+        mappingPane.style.display  = '';
         step1.classList.remove('active');
         step2.classList.add('active');
     }
+    // Keep the URL in sync so reload restores the right tab
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', tab);
+    history.replaceState(null, '', url.toString());
 }
+
+// Restore active tab from URL parameter on page load
+(function() {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    if (tab === 'mapping') switchTab('mapping');
+})();
 
 function selectClass(btn, cls) {
     selectedClassLevel = cls;
@@ -619,7 +630,14 @@ async function uploadFile(type) {
         const data = await res.json();
         if (res.ok && data.success) {
             showAlert(data.message, false);
-            setTimeout(() => window.location.reload(), 1500);
+            // Reload on the same tab (read from current URL)
+            const params = new URLSearchParams(window.location.search);
+            const currentTab = params.get('tab') || 'students';
+            setTimeout(() => {
+                const reloadUrl = new URL(window.location.href);
+                reloadUrl.searchParams.set('tab', currentTab);
+                window.location.href = reloadUrl.toString();
+            }, 1500);
         } else {
             showAlert(data.error || `Upload failed (HTTP ${res.status})`, true);
         }
@@ -652,7 +670,14 @@ async function executeDelete() {
         if (res.ok && data.success) {
             bootstrap.Modal.getInstance(document.getElementById('deleteModal')).hide();
             showAlert(data.message || 'Records deleted successfully.', false);
-            setTimeout(() => window.location.reload(), 1500);
+            // Reload on the same tab
+            const params = new URLSearchParams(window.location.search);
+            const currentTab = params.get('tab') || 'students';
+            setTimeout(() => {
+                const reloadUrl = new URL(window.location.href);
+                reloadUrl.searchParams.set('tab', currentTab);
+                window.location.href = reloadUrl.toString();
+            }, 1500);
         } else {
             showAlert(data.error || 'Delete failed.', true);
         }
