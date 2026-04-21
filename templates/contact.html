@@ -1,123 +1,208 @@
 {% extends "base.html" %}
 
-{% block title %}Contact Us{% endblock %}
+{% block title %}Contact Us — KVS CBSE Result Analyser{% endblock %}
 
 {% block content %}
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-lg-8 col-md-10">
-            <div class="card shadow-lg border-0 rounded-4 overflow-hidden mb-5">
-                <div class="card-header bg-primary text-white py-4 px-4 px-md-5 border-0"
-                    style="background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);">
-                    <h2 class="mb-1 fw-bold d-flex align-items-center text-white" style="color: white !important;">
-                        <i class="bi bi-envelope-paper me-3 fs-3 text-white"></i> Contact Us
-                    </h2>
-                    <p class="mb-0 opacity-75">We'd love to hear your feedback, suggestions, or answer any queries you
-                        might have.</p>
+<!-- Hero Header -->
+<div class="fade-in-up mb-5"
+    style="background: linear-gradient(135deg, rgba(59,130,246,0.12) 0%, rgba(99,102,241,0.08) 50%, rgba(139,92,246,0.06) 100%); border-radius:16px; padding:2rem; border:1px solid rgba(59,130,246,0.15); position:relative; overflow:hidden;">
+    <div
+        style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);border-radius:50%;">
+    </div>
+    <div
+        style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(139,92,246,0.06) 0%, transparent 70%);border-radius:50%;">
+    </div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div
+                    style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#4f46e5);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(59,130,246,0.3);">
+                    <i class="bi bi-envelope-paper" style="color:#fff;font-size:1.3rem"></i>
                 </div>
+                <h2 class="mb-0" style="font-weight:800;font-size:1.6rem;letter-spacing:-0.5px;">Get in Touch</h2>
+            </div>
+            <p class="mb-0" style="color:var(--text-muted);font-size:0.95rem;max-width:650px;">We're here to help you
+                get the most out of the Result Analyser. Reach out with your questions, feature requests, or technical
+                feedback.</p>
+        </div>
+    </div>
+</div>
 
-                <div class="card-body p-4 p-md-5">
-                    {% if success %}
-                    <div class="alert alert-success d-flex align-items-center rounded-3 mb-4 border-0 shadow-sm"
-                        role="alert">
-                        <i class="bi bi-check-circle-fill fs-4 me-3"></i>
-                        <div>
-                            <strong>Thank you for contacting us!</strong> Your message has been successfully submitted.
-                            We will get back to you soon.
-                        </div>
+<div class="row g-4 fade-in-up" style="animation-delay: 0.1s;">
+    <!-- Contact Info Column -->
+    <div class="col-lg-4">
+        <div class="card border-0 h-100"
+            style="border-radius:16px; background:var(--card-bg); box-shadow:0 8px 24px rgba(0,0,0,0.03); border:1px solid var(--border-color);">
+            <div class="card-body p-4 p-md-5 d-flex flex-column">
+                <h5 class="fw-bold mb-4" style="font-size: 1.25rem;">Contact Information</h5>
+
+                <p class="text-muted mb-4" style="font-size: 0.95rem; line-height: 1.6;">
+                    Have an idea to improve the software or encountered an issue? We actively monitor feedback and aim
+                    to continuously improve the platform based on real-world use cases.
+                </p>
+
+                <!-- Direct Email Card -->
+                <div class="p-4 mt-auto mb-4"
+                    style="background:linear-gradient(145deg, rgba(59,130,246,0.05), rgba(99,102,241,0.02)); border-radius:12px; border:1px solid rgba(59,130,246,0.15);">
+                    <div
+                        style="width:40px;height:40px;border-radius:10px;background:rgba(59,130,246,0.1);display:flex;align-items:center;justify-content:center;color:#3b82f6;margin-bottom:1rem;">
+                        <i class="bi bi-envelope-fill fs-5"></i>
                     </div>
-                    {% endif %}
-
-                    {% if error %}
-                    <div class="alert alert-danger d-flex align-items-center rounded-3 mb-4 border-0 shadow-sm"
-                        role="alert">
-                        <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
-                        <div>
-                            <strong>Oops!</strong> {{ error }}
-                        </div>
-                    </div>
-                    {% endif %}
-
-                    <form action="/contact" method="POST" class="needs-validation">
-                        <div class="row g-4">
-                            <div class="col-md-6">
-                                <label for="name" class="form-label fw-semibold text-secondary">Full Name <span
-                                        class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0"><i
-                                            class="bi bi-person text-secondary"></i></span>
-                                    <input type="text" class="form-control bg-light border-start-0 ps-0 form-control-lg"
-                                        id="name" name="name" required placeholder="e.g. Suraj Verma">
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="designation" class="form-label fw-semibold text-secondary">Designation <span
-                                        class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0"><i
-                                            class="bi bi-person-badge text-secondary"></i></span>
-                                    <input type="text" class="form-control bg-light border-start-0 ps-0 form-control-lg"
-                                        id="designation" name="designation" required
-                                        placeholder="e.g. PGT Computer Science">
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="vidyalaya_name" class="form-label fw-semibold text-secondary">Vidyalaya Name
-                                    <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0"><i
-                                            class="bi bi-building text-secondary"></i></span>
-                                    <input type="text" class="form-control bg-light border-start-0 ps-0 form-control-lg"
-                                        id="vidyalaya_name" name="vidyalaya_name" required
-                                        placeholder="e.g. KV Aurangabad, Bihar">
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="email" class="form-label fw-semibold text-secondary">Email Address <span
-                                        class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0"><i
-                                            class="bi bi-envelope text-secondary"></i></span>
-                                    <input type="email"
-                                        class="form-control bg-light border-start-0 ps-0 form-control-lg" id="email"
-                                        name="email" required placeholder="email@example.com">
-                                </div>
-                            </div>
-
-                            <div class="col-12">
-                                <label for="phone" class="form-label fw-semibold text-secondary">Phone Number <span
-                                        class="text-muted fw-normal fs-sm">(Optional)</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0"><i
-                                            class="bi bi-telephone text-secondary"></i></span>
-                                    <input type="text" class="form-control bg-light border-start-0 ps-0 form-control-lg"
-                                        id="phone" name="phone" placeholder="+91 xxxxx xxxxx">
-                                </div>
-                            </div>
-
-                            <div class="col-12">
-                                <label for="message" class="form-label fw-semibold text-secondary">Feedback or Query
-                                    <span class="text-danger">*</span></label>
-                                <textarea class="form-control bg-light p-3 form-control-lg" id="message" name="message"
-                                    rows="5" required
-                                    placeholder="How can we help you or what feedback do you have?"></textarea>
-                            </div>
-
-                            <div class="col-12 pt-3">
-                                <button type="submit"
-                                    class="btn btn-primary btn-lg w-100 rounded-pill fw-bold shadow-sm py-3"
-                                    style="background: linear-gradient(to right, #4f46e5, #3b82f6); border: none;">
-                                    <i class="bi bi-send me-2"></i> Submit Message
-                                </button>
-                            </div>
-                        </div>
-                    </form>
+                    <h6 class="fw-bold mb-1">Email Us Directly</h6>
+                    <p class="text-muted small mb-2">Drop us an email anytime for suggestions, bugs, or general queries.
+                    </p>
+                    <a href="mailto:surajvermakvs@gmail.com"
+                        class="fw-bold text-decoration-none d-inline-flex align-items-center gap-2"
+                        style="color:#3b82f6; font-size:1.05rem;">
+                        surajvermakvs@gmail.com <i class="bi bi-arrow-up-right text-muted small"></i>
+                    </a>
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- Contact Form Column -->
+    <div class="col-lg-8">
+        <div class="card border-0 h-100"
+            style="border-radius:16px; background:var(--card-bg); box-shadow:0 8px 24px rgba(0,0,0,0.03); border:1px solid var(--border-color);">
+            <div class="card-body p-4 p-md-5">
+                <h5 class="fw-bold mb-4" style="font-size: 1.25rem;">Send a Message</h5>
+
+                {% if success %}
+                <div class="alert alert-success d-flex align-items-center rounded-3 mb-4 border-0 shadow-sm"
+                    style="background:rgba(16,185,129,0.1); color:#059669;" role="alert">
+                    <i class="bi bi-check-circle-fill fs-4 me-3"></i>
+                    <div>
+                        <strong>Message Sent!</strong> Thank you for your feedback. We will get back to you soon.
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if error %}
+                <div class="alert alert-danger d-flex align-items-center rounded-3 mb-4 border-0 shadow-sm"
+                    style="background:rgba(239,68,68,0.1); color:#b91c1c;" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+                    <div>
+                        <strong>Oops!</strong> {{ error }}
+                    </div>
+                </div>
+                {% endif %}
+
+                <form action="/contact" method="POST" class="needs-validation">
+                    <div class="row g-4">
+                        <div class="col-md-6">
+                            <label for="name"
+                                class="form-label fw-semibold text-secondary small text-uppercase tracking-wider">Full
+                                Name <span class="text-danger">*</span></label>
+                            <div class="input-group form-input-group">
+                                <span class="input-group-text bg-transparent border-end-0"><i
+                                        class="bi bi-person text-secondary"></i></span>
+                                <input type="text" class="form-control bg-transparent border-start-0 ps-0" id="name"
+                                    name="name" required placeholder="e.g. Suraj Verma">
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="designation"
+                                class="form-label fw-semibold text-secondary small text-uppercase tracking-wider">Designation
+                                <span class="text-danger">*</span></label>
+                            <div class="input-group form-input-group">
+                                <span class="input-group-text bg-transparent border-end-0"><i
+                                        class="bi bi-person-badge text-secondary"></i></span>
+                                <input type="text" class="form-control bg-transparent border-start-0 ps-0"
+                                    id="designation" name="designation" required placeholder="e.g. JSA">
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="vidyalaya_name"
+                                class="form-label fw-semibold text-secondary small text-uppercase tracking-wider">Vidyalaya
+                                Name <span class="text-danger">*</span></label>
+                            <div class="input-group form-input-group">
+                                <span class="input-group-text bg-transparent border-end-0"><i
+                                        class="bi bi-building text-secondary"></i></span>
+                                <input type="text" class="form-control bg-transparent border-start-0 ps-0"
+                                    id="vidyalaya_name" name="vidyalaya_name" required placeholder="e.g. KV Aurangabad">
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="email"
+                                class="form-label fw-semibold text-secondary small text-uppercase tracking-wider">Email
+                                Address <span class="text-danger">*</span></label>
+                            <div class="input-group form-input-group">
+                                <span class="input-group-text bg-transparent border-end-0"><i
+                                        class="bi bi-envelope text-secondary"></i></span>
+                                <input type="email" class="form-control bg-transparent border-start-0 ps-0" id="email"
+                                    name="email" required placeholder="email@example.com">
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label for="phone"
+                                class="form-label fw-semibold text-secondary small text-uppercase tracking-wider">Phone
+                                Number <span class="text-muted fw-normal text-capitalize ms-1">(Optional)</span></label>
+                            <div class="input-group form-input-group">
+                                <span class="input-group-text bg-transparent border-end-0"><i
+                                        class="bi bi-telephone text-secondary"></i></span>
+                                <input type="text" class="form-control bg-transparent border-start-0 ps-0" id="phone"
+                                    name="phone" placeholder="+91 xxxxx xxxxx">
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label for="message"
+                                class="form-label fw-semibold text-secondary small text-uppercase tracking-wider">Feedback
+                                or Query <span class="text-danger">*</span></label>
+                            <textarea class="form-control bg-transparent p-3 custom-textarea" id="message"
+                                name="message" rows="5" required
+                                placeholder="How can we help you or what feedback do you have?"></textarea>
+                        </div>
+
+                        <div class="col-12 pt-2">
+                            <button type="submit" class="btn btn-primary w-100 rounded-3 fw-bold py-3 submit-btn"
+                                style="background: linear-gradient(135deg, #3b82f6, #4f46e5); border: none; box-shadow: 0 4px 12px rgba(59,130,246,0.3);">
+                                <i class="bi bi-send me-2"></i> Send Message
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 </div>
+
+<style>
+    .form-input-group,
+    .custom-textarea {
+        border-radius: 8px !important;
+        border: 1px solid var(--border-color);
+        transition: all 0.2s ease;
+        background: rgba(156, 163, 175, 0.03) !important;
+    }
+
+    .form-input-group:focus-within,
+    .custom-textarea:focus {
+        border-color: #3b82f6 !important;
+        box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1) !important;
+        background: transparent !important;
+    }
+
+    .form-input-group .form-control {
+        box-shadow: none !important;
+    }
+
+    .submit-btn {
+        transition: all 0.2s ease;
+    }
+
+    .submit-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(59, 130, 246, 0.4) !important;
+    }
+
+    .tracking-wider {
+        letter-spacing: 0.05em;
+    }
+</style>
 {% endblock %}

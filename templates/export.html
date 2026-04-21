@@ -1,67 +1,83 @@
 {% extends "base.html" %}
-{% block title %}Export Analysis Reports - KVS CBSE Result Analyser{% endblock %}
+{% block title %}Export Reports — KVS CBSE Result Analyser{% endblock %}
 {% block content %}
-<div class="row mb-4 align-items-center">
-    <div class="col">
-        <h2 class="h3 mb-0 text-gray-800">
-            <i class="bi bi-file-earmark-excel text-success me-2"></i>Export Analysis Reports
-        </h2>
-        <p class="text-muted mb-0">Download professional Excel workbooks with all generated statistics.</p>
+<!-- Hero Header -->
+<div class="fade-in-up mb-5" style="background: linear-gradient(135deg, rgba(6,182,212,0.12) 0%, rgba(99,102,241,0.08) 50%, rgba(34,197,94,0.06) 100%); border-radius:16px; padding:2rem; border:1px solid rgba(6,182,212,0.15); position:relative; overflow:hidden;">
+    <div style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(6,182,212,0.08) 0%, transparent 70%);border-radius:50%;"></div>
+    <div style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(99,102,241,0.06) 0%, transparent 70%);border-radius:50%;"></div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#22c55e,#10b981);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(34,197,94,0.3);">
+                    <i class="bi bi-file-earmark-excel" style="color:#fff;font-size:1.3rem"></i>
+                </div>
+                <h2 class="mb-0" style="font-weight:800;font-size:1.6rem;letter-spacing:-0.5px;">Export Analysis Reports</h2>
+            </div>
+            <p class="mb-0" style="color:var(--text-muted);font-size:0.95rem;max-width:600px;">Download comprehensive, presentation-ready Excel workbooks containing all advanced statistics, subject breakdowns, and interactive data insights.</p>
+        </div>
     </div>
 </div>
 
-<div class="row">
+<div class="row g-4 fade-in-up" style="animation-delay: 0.1s;">
     <!-- Class X -->
-    <div class="col-md-4 mb-4">
-        <div class="card h-100 shadow-sm border-0 border-start border-success border-4 export-card" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X')">
-            <div class="card-body">
-                <div class="d-flex w-100 justify-content-between align-items-center mb-2">
-                    <h5 class="card-title text-dark fw-bold mb-0">Class X Result</h5>
-                    <i class="bi bi-cloud-arrow-down fs-4 text-success"></i>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 export-card" style="border-radius:16px; background:linear-gradient(145deg, var(--card-bg), rgba(255,255,255,0.02)); box-shadow:0 8px 24px rgba(0,0,0,0.04); overflow:hidden; transition:all 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor:pointer;" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X', event)">
+            <div style="height:4px;width:100%;background:linear-gradient(90deg, #3b82f6, #60a5fa);"></div>
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start mb-4">
+                    <div style="width:48px;height:48px;border-radius:12px;background:rgba(59,130,246,0.1);display:flex;align-items:center;justify-content:center;color:#3b82f6;">
+                        <i class="bi bi-mortarboard fs-4"></i>
+                    </div>
+                    <span class="badge" style="background:rgba(59,130,246,0.1);color:#3b82f6;font-size:0.75rem;padding:0.4em 0.8em;border-radius:8px;font-weight:600;">AISSE</span>
                 </div>
-                <p class="card-text text-muted small mb-3">Export detailed AISSE Analysis</p>
-                <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-outline-success w-50" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X'); event.stopPropagation();">
-                        <i class="bi bi-file-earmark-excel me-1"></i> Excel
-                    </button>
-                    <button class="btn btn-sm btn-outline-danger w-50" onclick="window.open('/report/CLASS_X', '_blank'); event.stopPropagation();" {{ 'disabled' if not has_x else '' }}>
-                        <i class="bi bi-file-earmark-pdf me-1"></i> PDF
-                    </button>
-                </div>
+                <h5 class="fw-bold mb-2" style="font-size:1.25rem;">Class X Result</h5>
+                <p class="text-muted mb-4 flex-grow-1" style="font-size:0.9rem;line-height:1.5;">Export detailed Class X analysis including subject performance, sections, and Toppers list.</p>
+                
+                <button class="btn btn-primary w-100 export-btn" style="border-radius:10px;padding:10px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg, #3b82f6, #2563eb);border:none;box-shadow:0 4px 12px rgba(59,130,246,0.25);" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X', event)">
+                    <i class="bi bi-file-earmark-excel fs-5"></i> Download Excel
+                </button>
             </div>
         </div>
     </div>
     
     <!-- Class XII -->
-    <div class="col-md-4 mb-4">
-        <div class="card h-100 shadow-sm border-0 border-start border-success border-4 export-card" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII')">
-            <div class="card-body">
-                <div class="d-flex w-100 justify-content-between align-items-center mb-2">
-                    <h5 class="card-title text-dark fw-bold mb-0">Class XII Result</h5>
-                    <i class="bi bi-cloud-arrow-down fs-4 text-success"></i>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 export-card" style="border-radius:16px; background:linear-gradient(145deg, var(--card-bg), rgba(255,255,255,0.02)); box-shadow:0 8px 24px rgba(0,0,0,0.04); overflow:hidden; transition:all 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor:pointer;" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII', event)">
+            <div style="height:4px;width:100%;background:linear-gradient(90deg, #8b5cf6, #a78bfa);"></div>
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start mb-4">
+                    <div style="width:48px;height:48px;border-radius:12px;background:rgba(139,92,246,0.1);display:flex;align-items:center;justify-content:center;color:#8b5cf6;">
+                        <i class="bi bi-award fs-4"></i>
+                    </div>
+                    <span class="badge" style="background:rgba(139,92,246,0.1);color:#8b5cf6;font-size:0.75rem;padding:0.4em 0.8em;border-radius:8px;font-weight:600;">AISSCE</span>
                 </div>
-                <p class="card-text text-muted small mb-3">Export detailed AISSCE Analysis</p>
-                <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-outline-success w-50" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII'); event.stopPropagation();">
-                        <i class="bi bi-file-earmark-excel me-1"></i> Excel
-                    </button>
-                    <button class="btn btn-sm btn-outline-danger w-50" onclick="window.open('/report/CLASS_XII', '_blank'); event.stopPropagation();" {{ 'disabled' if not has_xii else '' }}>
-                        <i class="bi bi-file-earmark-pdf me-1"></i> PDF
-                    </button>
-                </div>
+                <h5 class="fw-bold mb-2" style="font-size:1.25rem;">Class XII Result</h5>
+                <p class="text-muted mb-4 flex-grow-1" style="font-size:0.9rem;line-height:1.5;">Export comprehensive Class XII metrics including stream-wise statistics and advanced insights.</p>
+                
+                <button class="btn btn-primary w-100 export-btn" style="border-radius:10px;padding:10px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg, #8b5cf6, #7c3aed);border:none;box-shadow:0 4px 12px rgba(139,92,246,0.25);" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII', event)">
+                    <i class="bi bi-file-earmark-excel fs-5"></i> Download Excel
+                </button>
             </div>
         </div>
     </div>
     
     <!-- Combined -->
-    <div class="col-md-4 mb-4">
-        <div class="card h-100 shadow-sm border-0 border-start border-success border-4 export-card" onclick="handleExport('/api/export_combined', {{ 'true' if (has_x or has_xii) else 'false' }}, 'any classes')">
-            <div class="card-body">
-                <div class="d-flex w-100 justify-content-between align-items-center mb-2">
-                    <h5 class="card-title text-dark fw-bold mb-0">Combined Report</h5>
-                    <i class="bi bi-cloud-arrow-down fs-4 text-success"></i>
+    <div class="col-md-4">
+        <div class="card h-100 border-0 export-card" style="border-radius:16px; background:linear-gradient(145deg, var(--card-bg), rgba(255,255,255,0.02)); box-shadow:0 8px 24px rgba(0,0,0,0.04); overflow:hidden; transition:all 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor:pointer;" onclick="handleExport('/api/export_combined', {{ 'true' if (has_x or has_xii) else 'false' }}, 'any classes', event)">
+            <div style="height:4px;width:100%;background:linear-gradient(90deg, #10b981, #34d399);"></div>
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start mb-4">
+                    <div style="width:48px;height:48px;border-radius:12px;background:rgba(16,185,129,0.1);display:flex;align-items:center;justify-content:center;color:#10b981;">
+                        <i class="bi bi-layers fs-4"></i>
+                    </div>
+                    <span class="badge" style="background:rgba(16,185,129,0.1);color:#10b981;font-size:0.75rem;padding:0.4em 0.8em;border-radius:8px;font-weight:600;">COMBINED</span>
                 </div>
-                <p class="card-text text-muted small">Export both classes (if available)</p>
+                <h5 class="fw-bold mb-2" style="font-size:1.25rem;">Combined Report</h5>
+                <p class="text-muted mb-4 flex-grow-1" style="font-size:0.9rem;line-height:1.5;">Generate an all-in-one workbook spanning both Class X and XII data for the entire KV.</p>
+                
+                <button class="btn btn-primary w-100 export-btn" style="border-radius:10px;padding:10px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg, #10b981, #059669);border:none;box-shadow:0 4px 12px rgba(16,185,129,0.25);" onclick="handleExport('/api/export_combined', {{ 'true' if (has_x or has_xii) else 'false' }}, 'any classes', event)">
+                    <i class="bi bi-file-earmark-excel fs-5"></i> Download Excel
+                </button>
             </div>
         </div>
     </div>
@@ -69,20 +85,54 @@
 
 <style>
 .export-card {
-    cursor: pointer;
-    transition: all 0.2s ease-in-out;
+    border: 1px solid var(--border-color);
 }
 .export-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 .5rem 1rem rgba(0,0,0,.15)!important;
-    background-color: #f8fcf9;
+    transform: translateY(-8px);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.08) !important;
+    border-color: rgba(6,182,212,0.3);
+}
+.export-btn {
+    transition: all 0.2s ease;
+}
+.export-card:hover .export-btn {
+    transform: scale(1.02);
 }
 </style>
 
 <script>
-function handleExport(url, hasData, className) {
+function handleExport(url, hasData, className, ev) {
+    if (ev) {
+        ev.stopPropagation();
+    }
+    
     if (hasData) {
-        window.location.href = url;
+        // Find the button (whether click came from card or button)
+        const currentTarget = ev ? ev.currentTarget : null;
+        let targetElement = null;
+        
+        if (currentTarget) {
+            targetElement = currentTarget.tagName === 'BUTTON' ? currentTarget : currentTarget.querySelector('.export-btn');
+        }
+        
+        if (targetElement) {
+            const originalHTML = targetElement.innerHTML;
+            targetElement.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Generating...';
+            targetElement.style.opacity = '0.8';
+            targetElement.style.pointerEvents = 'none';
+            
+            // Start download
+            window.location.href = url;
+            
+            // Reset button after a delay
+            setTimeout(() => {
+                targetElement.innerHTML = originalHTML;
+                targetElement.style.opacity = '1';
+                targetElement.style.pointerEvents = 'auto';
+            }, 3000);
+        } else {
+            window.location.href = url;
+        }
     } else {
         alert("No CBSE Result data is loaded for " + className + "!\n\nPlease upload the CBSE result text file in the Upload section before exporting the analysis.");
     }

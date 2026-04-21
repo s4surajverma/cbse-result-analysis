@@ -9,14 +9,14 @@
     justify-content: center;
     gap: 0;
     margin-bottom: 2rem;
-    background: var(--bg-card);
-    border: 1px solid var(--glass-border);
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
     border-radius: 14px;
     padding: 5px;
     max-width: 560px;
     margin-left: auto;
     margin-right: auto;
-    box-shadow: var(--shadow-sm);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.02);
 }
 
 .setup-step-btn {
@@ -25,12 +25,12 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 0.7rem 1.2rem;
+    padding: 0.8rem 1.2rem;
     border: none;
     background: transparent;
     color: var(--text-muted);
     font-weight: 600;
-    font-size: 0.88rem;
+    font-size: 0.9rem;
     border-radius: 10px;
     cursor: pointer;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -40,13 +40,13 @@
 
 .setup-step-btn:hover {
     color: var(--text-secondary);
-    background: rgba(99, 102, 241, 0.06);
+    background: rgba(99, 102, 241, 0.04);
 }
 
 .setup-step-btn.active {
-    background: linear-gradient(135deg, var(--primary), var(--primary-light));
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
     color: #fff;
-    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.25);
 }
 
 .setup-step-btn .step-num {
@@ -59,7 +59,7 @@
     font-size: 0.72rem;
     font-weight: 800;
     background: rgba(99, 102, 241, 0.12);
-    color: var(--primary-light);
+    color: #6366f1;
     flex-shrink: 0;
 }
 
@@ -79,7 +79,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     background: rgba(16, 185, 129, 0.15);
-    color: var(--success);
+    color: #10b981;
     margin-left: 2px;
 }
 
@@ -90,12 +90,11 @@
 
 /* Upload Card */
 .upload-card {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
+    background: linear-gradient(145deg, var(--card-bg), rgba(255,255,255,0.02));
+    border: 1px solid var(--border-color);
     border-radius: 16px;
     padding: 2rem;
-    box-shadow: var(--shadow-md);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.03);
     position: relative;
     overflow: hidden;
 }
@@ -106,18 +105,18 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 3px;
-    background: linear-gradient(90deg, var(--primary), var(--accent));
+    height: 4px;
+    background: linear-gradient(90deg, #3b82f6, #8b5cf6);
     border-radius: 16px 16px 0 0;
 }
 
 .upload-card-title {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 1.1rem;
+    gap: 12px;
+    font-size: 1.25rem;
     font-weight: 700;
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.5rem;
     color: var(--text-primary);
 }
 
@@ -125,77 +124,85 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    font-size: 1rem;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 1.2rem;
 }
 
-.upload-card-title .title-icon.green { background: rgba(16, 185, 129, 0.12); color: var(--success); }
-.upload-card-title .title-icon.purple { background: rgba(99, 102, 241, 0.12); color: var(--primary-light); }
+.upload-card-title .title-icon.green { background: rgba(16, 185, 129, 0.12); color: #10b981; }
+.upload-card-title .title-icon.purple { background: rgba(139, 92, 246, 0.12); color: #8b5cf6; }
 
 .upload-card-desc {
     color: var(--text-muted);
-    font-size: 0.82rem;
-    margin-bottom: 1.25rem;
-    padding-left: 46px;
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
+    padding-left: 54px;
+    line-height: 1.5;
 }
 
 /* Upload Drop Area */
 .upload-drop {
     border: 2px dashed var(--border-color);
-    border-radius: 12px;
-    padding: 2rem 1.5rem;
+    border-radius: 14px;
+    padding: 2.5rem 1.5rem;
     text-align: center;
     cursor: pointer;
     transition: all 0.3s ease;
     background: rgba(99, 102, 241, 0.02);
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
 }
 
 .upload-drop:hover,
 .upload-drop.dragover {
-    border-color: var(--primary-light);
+    border-color: #6366f1;
     background: rgba(99, 102, 241, 0.06);
-    transform: translateY(-1px);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(99,102,241,0.05);
 }
 
 .upload-drop .drop-icon {
-    font-size: 2rem;
+    font-size: 2.5rem;
     color: var(--text-muted);
     margin-bottom: 0.5rem;
-    opacity: 0.6;
+    opacity: 0.7;
+    transition: all 0.3s ease;
+}
+
+.upload-drop:hover .drop-icon {
+    color: #6366f1;
+    opacity: 1;
+    transform: scale(1.1);
 }
 
 .upload-drop .drop-text {
-    font-size: 0.88rem;
+    font-size: 0.95rem;
     color: var(--text-secondary);
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .upload-drop .drop-hint {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
-    margin-top: 4px;
+    margin-top: 6px;
 }
 
 /* Info Sidebar */
 .info-sidebar {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
+    background: linear-gradient(145deg, var(--card-bg), rgba(255,255,255,0.02));
+    border: 1px solid var(--border-color);
     border-radius: 16px;
     padding: 1.5rem;
-    box-shadow: var(--shadow-sm);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.03);
 }
 
 .info-sidebar h6 {
     font-weight: 700;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
-    margin-bottom: 1rem;
+    margin-bottom: 1.25rem;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -205,8 +212,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.6rem 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    padding: 0.75rem 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 }
 
 .info-stat-row:last-child {
@@ -215,40 +222,39 @@
 
 .info-stat-label {
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     font-weight: 500;
 }
 
 .info-stat-value {
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     color: var(--text-primary);
 }
 
 .info-stat-value.highlight {
-    background: linear-gradient(135deg, var(--primary), var(--accent));
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
-    font-size: 1.1rem;
+    font-size: 1.2rem;
 }
 
 /* Action Buttons Row */
 .action-row {
     display: flex;
-    gap: 10px;
+    gap: 12px;
     flex-wrap: wrap;
     align-items: center;
 }
 
 /* Data Table Card */
 .data-table-card {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
+    background: #ffffff;
+    border: 1px solid var(--border-color);
     border-radius: 16px;
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.03);
     margin-top: 1.5rem;
 }
 
@@ -256,26 +262,72 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 1rem 1.5rem;
-    border-bottom: 1px solid var(--glass-border);
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    background: #f8fafc;
 }
 
 .data-table-header h6 {
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: 1.05rem;
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
 }
 
 .data-table-body {
-    max-height: 380px;
+    max-height: 400px;
     overflow-y: auto;
+    position: relative;
+    background: #ffffff;
 }
 
 .data-table-body table {
     margin-bottom: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.data-table-body th {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background-color: #ffffff !important;
+    border-bottom: 2px solid #e2e8f0 !important;
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+    color: #475569;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    box-shadow: 0 4px 6px -4px rgba(0,0,0,0.05);
+}
+
+.data-table-body td {
+    background-color: #ffffff;
+    border-bottom: 1px solid #f1f5f9;
+    padding: 0.85rem 0.5rem;
+}
+
+/* Search Input */
+.search-input {
+    border-radius: 20px;
+    border: 1px solid #cbd5e1;
+    padding: 0.4rem 1.2rem;
+    font-size: 0.85rem;
+    background: #ffffff;
+    color: #334155;
+    transition: all 0.2s;
+    width: 250px;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.02);
+}
+.search-input:focus {
+    outline: none;
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99,102,241,0.15);
+    background: #ffffff;
 }
 
 /* Mapping section extras */
@@ -283,46 +335,149 @@
     display: inline-flex;
     align-items: center;
     gap: 0;
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
     overflow: hidden;
+    padding: 3px;
 }
 
 .class-selector-btn {
-    padding: 0.45rem 1rem;
+    padding: 0.5rem 1.25rem;
     border: none;
     background: transparent;
-    color: var(--text-muted);
-    font-weight: 600;
-    font-size: 0.82rem;
+    color: #64748b;
+    font-weight: 700;
+    font-size: 0.85rem;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border-radius: 8px;
 }
 
 .class-selector-btn.active {
-    background: var(--primary);
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
     color: #fff;
+    box-shadow: 0 2px 8px rgba(99,102,241,0.3);
 }
 
 .class-selector-btn:hover:not(.active) {
-    background: rgba(99, 102, 241, 0.08);
+    background: #e2e8f0;
+    color: #334155;
+}
+
+/* Attention Animation for Class Selection */
+@keyframes pulse-attention {
+    0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4); }
+    70% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+}
+
+.class-selector {
+    animation: pulse-attention 2s infinite;
+}
+
+.class-selector:hover {
+    animation: none;
+}
+
+.btn-primary-custom {
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.6rem 1.4rem;
+    font-weight: 700;
+    box-shadow: 0 4px 10px rgba(59,130,246,0.3);
+    transition: all 0.2s ease;
+}
+.btn-primary-custom:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 15px rgba(59,130,246,0.4);
+    color: #fff;
+}
+
+.btn-outline-custom {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    border-radius: 8px;
+    padding: 0.6rem 1.4rem;
+    font-weight: 700;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    transition: all 0.2s ease;
+}
+.btn-outline-custom:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.04);
+}
+
+.btn-danger-custom {
+    background: #fee2e2;
+    color: #dc2626;
+    border: 1px solid #fca5a5;
+    border-radius: 8px;
+    padding: 0.6rem 1.4rem;
+    font-weight: 700;
+    transition: all 0.2s ease;
+}
+.btn-danger-custom:hover {
+    background: #ef4444;
+    color: #fff;
+    border-color: #ef4444;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(239,68,68,0.3);
+}
+
+.pro-tip-box {
+    background: linear-gradient(135deg, rgba(16,185,129,0.05), rgba(52,211,153,0.02));
+    border: 1px solid rgba(16,185,129,0.15);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.pro-tip-icon {
+    color: #10b981;
+    font-size: 1.25rem;
+    margin-top: -2px;
+}
+.pro-tip-text {
     color: var(--text-secondary);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin: 0;
 }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="page-header fade-in-up">
-    <h1><i class="bi bi-database-gear me-2" style="color:var(--accent)"></i>Advanced Analysis Setup</h1>
-    <p class="subtitle">Configure students mapping and subject-teacher mapping to unlock shift-wise, section-wise, and teacher-wise analysis</p>
+<!-- Hero Header -->
+<div class="fade-in-up mb-5" style="background: linear-gradient(135deg, rgba(59,130,246,0.12) 0%, rgba(99,102,241,0.08) 50%, rgba(139,92,246,0.06) 100%); border-radius:16px; padding:2rem; border:1px solid rgba(59,130,246,0.15); position:relative; overflow:hidden;">
+    <div style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);border-radius:50%;"></div>
+    <div style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(139,92,246,0.06) 0%, transparent 70%);border-radius:50%;"></div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#6366f1);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(59,130,246,0.3);">
+                    <i class="bi bi-database-gear" style="color:#fff;font-size:1.3rem"></i>
+                </div>
+                <h2 class="mb-0" style="font-weight:800;font-size:1.6rem;letter-spacing:-0.5px;">Advanced Analysis Setup</h2>
+            </div>
+            <p class="mb-0" style="color:var(--text-muted);font-size:0.95rem;max-width:650px;">Configure students mapping and subject-teacher mapping to unlock shift-wise, section-wise, and teacher-wise enterprise analysis.</p>
+        </div>
+    </div>
 </div>
 
 <!-- Alerts Container -->
 <div id="alertContainer"></div>
 
 <!-- Step Bar -->
-<div class="setup-step-bar fade-in-up">
+<div class="setup-step-bar fade-in-up" style="animation-delay: 0.1s;">
     <button class="setup-step-btn active" id="step1Btn" onclick="switchTab('students')">
         <span class="step-num">1</span>
         Students Mapping
@@ -336,15 +491,22 @@
 </div>
 
 <!-- ═══ STUDENTS MAPPING PANE ═══ -->
-<div id="studentsPane" class="fade-in-up">
+<div id="studentsPane" class="fade-in-up" style="animation-delay: 0.15s;">
     <div class="row g-4">
         <div class="col-lg-8">
-            <div class="upload-card">
+            <div class="upload-card h-100">
                 <div class="upload-card-title">
                     <span class="title-icon green"><i class="bi bi-file-earmark-spreadsheet"></i></span>
                     Import Students Mapping
                 </div>
-                <p class="upload-card-desc">Upload an Excel file (.xlsx) with student details. Existing roll numbers will be skipped automatically.</p>
+                <p class="upload-card-desc">Upload an Excel file (.xlsx) with student details to properly map sections and shifts. Existing roll numbers will be intelligently skipped to prevent duplicates.</p>
+
+                <div class="pro-tip-box">
+                    <i class="bi bi-lightbulb-fill pro-tip-icon"></i>
+                    <p class="pro-tip-text">
+                        <strong>Pro Tip:</strong> If you upload the CBSE text file in the Upload section <em>first</em>, and then download the template here, the Roll No, Name, and Gender columns will be <strong>automatically prefilled</strong> for your convenience.
+                    </p>
+                </div>
 
                 <div class="upload-drop" id="studentDropZone"
                      onclick="document.getElementById('studentFile').click()"
@@ -357,20 +519,20 @@
                     <div class="drop-hint">Accepts .xlsx with sheets: CLASS X, CLASS XII</div>
                 </div>
 
-                <div class="action-row">
-                    <button class="btn btn-primary-custom" onclick="uploadFile('student')">
-                        <i class="bi bi-upload me-1"></i>Upload & Import
+                <div class="action-row mt-auto pt-2">
+                    <button class="btn-primary-custom" onclick="uploadFile('student')">
+                        <i class="bi bi-upload me-1"></i> Upload & Import
                     </button>
-                    <button class="btn btn-outline-custom" onclick="downloadTemplate('student')">
-                        <i class="bi bi-download me-1"></i>Download Template
+                    <button class="btn-outline-custom" onclick="downloadTemplate('student')">
+                        <i class="bi bi-download me-1"></i> Download Template
                     </button>
                 </div>
             </div>
         </div>
 
         <div class="col-lg-4">
-            <div class="info-sidebar h-100">
-                <h6><i class="bi bi-bar-chart-line"></i> Summary</h6>
+            <div class="info-sidebar h-100 d-flex flex-column">
+                <h6><i class="bi bi-bar-chart-fill text-primary"></i> Data Summary</h6>
                 <div class="info-stat-row">
                     <span class="info-stat-label">Total Students</span>
                     <span class="info-stat-value highlight">{{ student_count }}</span>
@@ -383,12 +545,12 @@
                     <span class="info-stat-label">Class XII</span>
                     <span class="info-stat-value">{{ student_xii_count }}</span>
                 </div>
-                <div style="margin-top:1.25rem">
-                    <button class="btn btn-danger-custom btn-sm w-100" onclick="confirmDelete('students')">
-                        <i class="bi bi-trash3 me-1"></i>Delete All Students
+                <div class="mt-auto pt-4">
+                    <button class="btn-danger-custom w-100" onclick="confirmDelete('students')">
+                        <i class="bi bi-trash3 me-1"></i> Delete All Students
                     </button>
-                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:8px; text-align:center;">
-                        Note: This only deletes Students Mapping data. Imported CBSE Result data will remain.
+                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:10px; text-align:center; line-height:1.4;">
+                        Note: This only deletes Students Mapping data. Your imported CBSE Result data will remain completely intact.
                     </div>
                 </div>
             </div>
@@ -396,27 +558,42 @@
     </div>
 
     {% if students_list %}
-    <div class="data-table-card fade-in-up">
-        <div class="data-table-header">
-            <h6><i class="bi bi-people-fill" style="color:var(--primary-light)"></i> Student Records</h6>
-            <span class="badge-custom badge-pass">{{ student_count }} records</span>
+    <div class="data-table-card fade-in-up" style="animation-delay: 0.2s;">
+        <div class="data-table-header flex-wrap gap-3">
+            <h6>
+                <div style="width:32px;height:32px;border-radius:8px;background:rgba(16,185,129,0.1);display:flex;align-items:center;justify-content:center;color:#10b981;">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+                Student Records
+            </h6>
+            <div class="d-flex align-items-center gap-3">
+                <div class="input-group input-group-sm" style="width:250px;">
+                    <span class="input-group-text bg-transparent border-end-0 border-secondary border-opacity-25"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="studentSearch" class="form-control bg-transparent border-start-0 border-secondary border-opacity-25 text-body" placeholder="Search Roll No or Name..." onkeyup="filterStudents()">
+                </div>
+                <span class="badge" style="background:rgba(16,185,129,0.1);color:#10b981;font-size:0.75rem;padding:0.4em 0.8em;border-radius:6px;font-weight:600;">{{ student_count }} Records</span>
+            </div>
         </div>
         <div class="data-table-body">
-            <table class="table table-dark table-hover table-sm align-middle mb-0">
-                <thead style="position:sticky;top:0;z-index:2;background-color:var(--bg-card);box-shadow:0 1px 0 var(--border-color)">
+            <table class="table table-hover align-middle mb-0" id="studentTable">
+                <thead style="background-color:#ffffff;">
                     <tr>
-                        <th>#</th><th>Roll No</th><th>Name</th><th>Gender</th><th>Class</th><th>Section</th><th>Shift</th><th>Stream</th>
+                        <th class="ps-4">#</th><th>Roll No</th><th>Name</th><th>Gender</th><th>Class</th><th>Section</th><th>Shift</th><th>Stream</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for s in students_list %}
-                    <tr>
-                        <td>{{ loop.index }}</td>
-                        <td><strong>{{ s.roll_no }}</strong></td>
-                        <td>{{ s.name }}</td>
-                        <td>{{ s.gender }}</td>
+                    <tr class="student-row">
+                        <td class="ps-4 text-muted">{{ loop.index }}</td>
+                        <td class="student-roll"><strong style="color:var(--text-primary)">{{ s.roll_no }}</strong></td>
+                        <td class="student-name">{{ s.name }}</td>
+                        <td>
+                            {% if s.gender == 'M' %}<span class="badge bg-primary bg-opacity-10 text-primary">M</span>
+                            {% elif s.gender == 'F' %}<span class="badge bg-danger bg-opacity-10 text-danger">F</span>
+                            {% else %}{{ s.gender }}{% endif %}
+                        </td>
                         <td>{{ s.class_level }}</td>
-                        <td>{{ s.section }}</td>
+                        <td><span class="badge bg-secondary bg-opacity-10 text-secondary">{{ s.section }}</span></td>
                         <td>{{ s.shift }}</td>
                         <td>{{ s.stream or '—' }}</td>
                     </tr>
@@ -429,15 +606,15 @@
 </div>
 
 <!-- ═══ MAPPING PANE ═══ -->
-<div id="mappingPane" style="display:none" class="fade-in-up">
+<div id="mappingPane" style="display:none" class="fade-in-up" style="animation-delay: 0.15s;">
     <div class="row g-4">
         <div class="col-lg-8">
-            <div class="upload-card">
+            <div class="upload-card h-100">
                 <div class="upload-card-title">
                     <span class="title-icon purple"><i class="bi bi-diagram-3"></i></span>
                     Import Subject-Teacher Mapping
                 </div>
-                <p class="upload-card-desc">Map subjects to teachers for each section and shift. Teachers are auto-created from the mapping file.</p>
+                <p class="upload-card-desc">Map subjects to teachers for each section and shift. Teachers are dynamically auto-created in the database from the mapping file to generate Teacher-wise Analysis.</p>
 
                 <div class="upload-drop" id="mappingDropZone"
                      onclick="document.getElementById('mappingFile').click()"
@@ -450,63 +627,79 @@
                     <div class="drop-hint">Section/Shift → Teacher mapping per subject</div>
                 </div>
 
-                <div class="action-row">
-                    <button class="btn btn-primary-custom" onclick="uploadFile('mapping')">
-                        <i class="bi bi-upload me-1"></i>Upload & Import
+                <div class="action-row mt-auto pt-2">
+                    <button class="btn-primary-custom" onclick="uploadFile('mapping')">
+                        <i class="bi bi-upload me-1"></i> Upload & Import
                     </button>
-                    <div class="class-selector">
+                    
+                    <div class="class-selector" title="Select Class for Template Download & Import">
                         <button class="class-selector-btn active" onclick="selectClass(this, 'CLASS_X')">Class X</button>
                         <button class="class-selector-btn" onclick="selectClass(this, 'CLASS_XII')">Class XII</button>
                     </div>
-                    <button class="btn btn-outline-custom" onclick="downloadTemplate('mapping')">
-                        <i class="bi bi-download me-1"></i>Download Template
+                    
+                    <button class="btn-outline-custom" onclick="downloadTemplate('mapping')">
+                        <i class="bi bi-download me-1"></i> Download Template
                     </button>
                 </div>
             </div>
         </div>
 
         <div class="col-lg-4">
-            <div class="info-sidebar h-100">
-                <h6><i class="bi bi-bar-chart-line"></i> Summary</h6>
+            <div class="info-sidebar h-100 d-flex flex-column">
+                <h6><i class="bi bi-bar-chart-fill text-primary"></i> Data Summary</h6>
                 <div class="info-stat-row">
                     <span class="info-stat-label">Total Mappings</span>
                     <span class="info-stat-value highlight">{{ mapping_count }}</span>
                 </div>
                 <div class="info-stat-row">
-                    <span class="info-stat-label">Teachers</span>
+                    <span class="info-stat-label">Unique Teachers</span>
                     <span class="info-stat-value">{{ teacher_count }}</span>
                 </div>
-                <div style="margin-top:1.25rem">
-                    <button class="btn btn-danger-custom btn-sm w-100" onclick="confirmDelete('mapping')">
-                        <i class="bi bi-trash3 me-1"></i>Delete All Mappings
+                <div class="mt-auto pt-4">
+                    <button class="btn-danger-custom w-100" onclick="confirmDelete('mapping')">
+                        <i class="bi bi-trash3 me-1"></i> Delete All Mappings
                     </button>
+                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:10px; text-align:center; line-height:1.4;">
+                        Note: Deleting mappings will temporarily disable teacher-wise breakdown reports until re-imported.
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
     {% if mappings_list %}
-    <div class="data-table-card fade-in-up">
-        <div class="data-table-header">
-            <h6><i class="bi bi-diagram-3-fill" style="color:var(--primary-light)"></i> Mapping Records</h6>
-            <span class="badge-custom badge-pass">{{ mapping_count }} records</span>
+    <div class="data-table-card fade-in-up" style="animation-delay: 0.2s;">
+        <div class="data-table-header flex-wrap gap-3">
+            <h6>
+                <div style="width:32px;height:32px;border-radius:8px;background:rgba(139,92,246,0.1);display:flex;align-items:center;justify-content:center;color:#8b5cf6;">
+                    <i class="bi bi-diagram-3-fill"></i>
+                </div>
+                Mapping Records
+            </h6>
+            <div class="d-flex align-items-center gap-3">
+                <div class="input-group input-group-sm" style="width:250px;">
+                    <span class="input-group-text bg-transparent border-end-0 border-secondary border-opacity-25"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="teacherSearch" class="form-control bg-transparent border-start-0 border-secondary border-opacity-25 text-body" placeholder="Search Teacher..." onkeyup="filterTeachers()">
+                </div>
+                <span class="badge" style="background:rgba(139,92,246,0.1);color:#8b5cf6;font-size:0.75rem;padding:0.4em 0.8em;border-radius:6px;font-weight:600;">{{ mapping_count }} Records</span>
+            </div>
         </div>
         <div class="data-table-body">
-            <table class="table table-dark table-hover table-sm align-middle mb-0">
-                <thead style="position:sticky;top:0;z-index:2;background-color:var(--bg-card);box-shadow:0 1px 0 var(--border-color)">
+            <table class="table table-hover align-middle mb-0" id="mappingTable">
+                <thead style="background-color:#ffffff;">
                     <tr>
-                        <th>#</th><th>Class</th><th>Section</th><th>Shift</th><th>Subject Code</th><th>Teacher</th>
+                        <th class="ps-4">#</th><th>Class</th><th>Section</th><th>Shift</th><th>Subject Code</th><th>Teacher</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for m in mappings_list %}
-                    <tr>
-                        <td>{{ loop.index }}</td>
+                    <tr class="teacher-row">
+                        <td class="ps-4 text-muted">{{ loop.index }}</td>
                         <td>{{ m.class_level }}</td>
-                        <td>{{ m.section }}</td>
+                        <td><span class="badge bg-secondary bg-opacity-10 text-secondary">{{ m.section }}</span></td>
                         <td>{{ m.shift }}</td>
-                        <td><strong>{{ m.subject_code }}</strong></td>
-                        <td>{{ m.teacher_name or m.teacher_id }}</td>
+                        <td><strong style="color:var(--text-primary)">{{ m.subject_code }}</strong></td>
+                        <td class="teacher-name fw-semibold text-info">{{ m.teacher_name or m.teacher_id }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -519,22 +712,22 @@
 <!-- Delete Confirmation Modal -->
 <div class="modal fade" id="deleteModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="background:var(--bg-card);border:1px solid var(--glass-border);border-radius:var(--radius-lg)">
-            <div class="modal-header border-0">
-                <h5 class="modal-title"><i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Confirm Deletion</h5>
+        <div class="modal-content" style="background:var(--card-bg);border:1px solid var(--border-color);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.1);">
+            <div class="modal-header border-0 pt-4 px-4 pb-0">
+                <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i> Confirm Deletion</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body" style="color:var(--text-secondary)">
-                <p id="deleteModalMessage">Are you sure you want to delete all records? This action cannot be undone.</p>
-                <div class="alert-custom alert-error mt-3" style="font-size:0.82rem">
+            <div class="modal-body p-4 text-secondary" style="line-height:1.6;">
+                <p id="deleteModalMessage" class="fs-6">Are you sure you want to delete all records? This action cannot be undone.</p>
+                <div class="p-3 mt-3 rounded-3" style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); color:#ef4444; font-size:0.85rem;">
                     <i class="bi bi-shield-exclamation me-1"></i>
-                    <strong id="deleteModalWarning">Warning: Deletion is permanent. If result data is currently loaded, enriched analysis (section, shift, teacher breakdown) may be affected until data is re-imported.</strong>
+                    <strong id="deleteModalWarning">Warning: Deletion is permanent. Enriched analysis may be affected.</strong>
                 </div>
             </div>
-            <div class="modal-footer border-0">
+            <div class="modal-footer border-0 px-4 pb-4 pt-0">
                 <button type="button" class="btn btn-outline-custom" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-danger-custom" id="deleteConfirmBtn" onclick="executeDelete()">
-                    <i class="bi bi-trash3 me-1"></i>Delete Permanently
+                    <i class="bi bi-trash3 me-1"></i> Delete Permanently
                 </button>
             </div>
         </div>
@@ -595,7 +788,11 @@ function showSelectedFile(inputId, labelId) {
 function showAlert(msg, isError) {
     const c = document.getElementById('alertContainer');
     if (!c) return;
-    c.innerHTML = `<div class="alert-custom ${isError ? 'alert-error' : ''} mb-3 fade-in-up"><i class="bi bi-${isError ? 'exclamation-triangle' : 'check-circle'} me-2"></i>${msg}</div>`;
+    c.innerHTML = `<div class="alert alert-${isError ? 'danger' : 'success'} alert-dismissible fade show border-0 shadow-sm d-flex align-items-center mb-4" role="alert" style="border-radius:10px;">
+        <i class="bi bi-${isError ? 'exclamation-triangle-fill' : 'check-circle-fill'} fs-5 me-3"></i>
+        <div>${msg}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>`;
     setTimeout(() => c.innerHTML = '', 8000);
 }
 
@@ -685,6 +882,48 @@ async function executeDelete() {
         showAlert('Network error during deletion.', true);
     }
     pendingDeleteType = null;
+}
+
+function filterTeachers() {
+    let input = document.getElementById("teacherSearch");
+    if (!input) return;
+    let filter = input.value.toUpperCase();
+    let table = document.getElementById("mappingTable");
+    let tr = table.getElementsByClassName("teacher-row");
+
+    for (let i = 0; i < tr.length; i++) {
+        let td = tr[i].getElementsByClassName("teacher-name")[0];
+        if (td) {
+            let txtValue = td.textContent || td.innerText;
+            if (txtValue.toUpperCase().indexOf(filter) > -1) {
+                tr[i].style.display = "";
+            } else {
+                tr[i].style.display = "none";
+            }
+        }       
+    }
+}
+
+function filterStudents() {
+    let input = document.getElementById("studentSearch");
+    if (!input) return;
+    let filter = input.value.toUpperCase();
+    let table = document.getElementById("studentTable");
+    let tr = table.getElementsByClassName("student-row");
+
+    for (let i = 0; i < tr.length; i++) {
+        let tdName = tr[i].getElementsByClassName("student-name")[0];
+        let tdRoll = tr[i].getElementsByClassName("student-roll")[0];
+        if (tdName || tdRoll) {
+            let txtName = tdName ? (tdName.textContent || tdName.innerText) : "";
+            let txtRoll = tdRoll ? (tdRoll.textContent || tdRoll.innerText) : "";
+            if (txtName.toUpperCase().indexOf(filter) > -1 || txtRoll.toUpperCase().indexOf(filter) > -1) {
+                tr[i].style.display = "";
+            } else {
+                tr[i].style.display = "none";
+            }
+        }       
+    }
 }
 </script>
 {% endblock %}

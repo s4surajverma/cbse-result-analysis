@@ -1,9 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Shift Analysis — {{ class_label }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-clock-history me-2"></i>Shift-wise Analysis — {{ class_label }}</h2>
-    <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+<!-- Hero Header -->
+<div class="fade-in-up mb-4" style="background: linear-gradient(135deg, rgba(20,184,166,0.12) 0%, rgba(13,148,136,0.08) 50%, rgba(15,118,110,0.06) 100%); border-radius:16px; padding:1.75rem 2rem; border:1px solid rgba(20,184,166,0.15); position:relative; overflow:hidden;">
+    <div style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(20,184,166,0.08) 0%, transparent 70%);border-radius:50%;"></div>
+    <div style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(13,148,136,0.06) 0%, transparent 70%);border-radius:50%;"></div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#14b8a6,#0d9488);display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-clock-history" style="color:#fff;font-size:1.1rem"></i>
+                </div>
+                <h2 class="mb-0" style="font-weight:800;font-size:1.5rem;letter-spacing:-0.5px;">Shift-wise Analysis</h2>
+            </div>
+            <p class="mb-0" style="color:var(--text-muted);font-size:0.88rem;">Performance metrics broken down by individual shifts — <span style="font-weight:600;color:var(--text-secondary)">{{ class_label }}</span></p>
+        </div>
+        <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm" style="border-radius:10px;padding:8px 18px;"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+    </div>
 </div>
 
 {% if no_data %}
@@ -21,13 +34,21 @@
             <table class="table table-dark table-hover table-sm align-middle">
                 <thead>
                     <tr>
-                        <th rowspan="2">Category</th>
-                        <th rowspan="2">Appeared</th><th rowspan="2">Passed</th><th rowspan="2">Comp</th><th rowspan="2">E.R.</th>
-                        <th rowspan="2">Pass%</th><th rowspan="2">Avg PI</th>
+                        <th rowspan="2" class="align-middle">Category</th>
+                        <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of Students</th>
+                        <th rowspan="2" class="align-middle">Pass%</th>
+                        <th rowspan="2" class="align-middle">P.I.</th>
+                        <th rowspan="2" class="align-middle text-center">Avg. %</th>
                         <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students Marks % Between</th>
                         <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
                     </tr>
                     <tr>
+                        <th>Regd</th>
+                        <th>Abst</th>
+                        <th>App</th>
+                        <th>Pass</th>
+                        <th>Comp</th>
+                        <th>E.R.</th>
                         <th>90+</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th>
                         <th>A1</th><th>A2</th><th>B1</th><th>B2</th><th>C1</th><th>C2</th><th>D1</th><th>D2</th><th>E</th>
                     </tr>
@@ -37,8 +58,15 @@
                     {% set s = categories[cat_name] %}
                     <tr{% if cat_name == "Total" %} class="fw-bold table-active"{% endif %}>
                         <td>{{ cat_name }}</td>
-                        <td>{{ s.appeared }}</td><td>{{ s.passed }}</td><td>{{ s.comp }}</td><td>{{ s.fail }}</td>
-                        <td>{{ s.pass_percentage|format_number }}%</td><td>{{ s.mean_pi|format_number }}</td>
+                        <td>{{ s.registered|default(s.appeared) }}</td>
+                        <td>{{ s.absent|default(0) }}</td>
+                        <td>{{ s.appeared }}</td>
+                        <td>{{ s.passed }}</td>
+                        <td>{{ s.comp }}</td>
+                        <td>{{ s.fail }}</td>
+                        <td>{{ s.pass_percentage|format_number }}%</td>
+                        <td>{{ s.mean_pi|format_number }}</td>
+                        <td style="color:var(--primary-light)">{{ s.avg_pct|default(0)|format_number }}%</td>
                         <td>{{ s.buckets['90-100'] }}</td>
                         <td>{{ s.buckets['75-89.9'] }}</td>
                         <td>{{ s.buckets['60-74.9'] }}</td>

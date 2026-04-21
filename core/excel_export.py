@@ -753,22 +753,62 @@ def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suf
         _write_subtitle_row(ws, class_label, last_col, row=2)
         ws.row_dimensions[3].height = 6
 
-        # Header row (row 4)
-        for col_idx, (hdr, width) in enumerate(all_headers, start=1):
+        # Calculate indices for super headers
+        ctx_count = len(context_headers)
+        stats_start = ctx_count + 1 + 1 # +1 for Category, +1 for 1-based indexing
+        buckets_start = stats_start + len(STAT_HEADERS)
+        grades_start = buckets_start + len(BUCKET_HEADERS)
+
+        # 1. Context, Category, and Stats -> merge rows 4 & 5
+        col_idx = 1
+        for hdr, width in context_headers + [("Category", 10)] + STAT_HEADERS:
+            ws.merge_cells(start_row=4, start_column=col_idx, end_row=5, end_column=col_idx)
             cell = ws.cell(row=4, column=col_idx, value=hdr)
-            cell.fill      = HEADER_FILL
-            cell.font      = HEADER_FONT
+            cell.fill = HEADER_FILL
+            cell.font = HEADER_FONT
             cell.alignment = CENTER
-            cell.border    = HEADER_BORDER
+            style_range_border(ws, 4, col_idx, 5, col_idx, HEADER_BORDER)
             ws.column_dimensions[get_column_letter(col_idx)].width = width
+            col_idx += 1
 
-        ws.freeze_panes = "A5"
+        # 2. Buckets Super Header
+        end_bucket_col = buckets_start + len(BUCKET_HEADERS) - 1
+        ws.merge_cells(start_row=4, start_column=buckets_start, end_row=4, end_column=end_bucket_col)
+        b_cell = ws.cell(row=4, column=buckets_start, value="Number of students securing Marks % between")
+        b_cell.fill = HEADER_FILL
+        b_cell.font = HEADER_FONT
+        b_cell.alignment = CENTER
+        style_range_border(ws, 4, buckets_start, 4, end_bucket_col, HEADER_BORDER)
 
-        # Data rows (starting row 5)
-        row_num = 5
+        # 3. Grades Super Header
+        end_grade_col = grades_start + len(GRADE_HEADERS) - 1
+        ws.merge_cells(start_row=4, start_column=grades_start, end_row=4, end_column=end_grade_col)
+        g_cell = ws.cell(row=4, column=grades_start, value="Number of Grades")
+        g_cell.fill = HEADER_FILL
+        g_cell.font = HEADER_FONT
+        g_cell.alignment = CENTER
+        style_range_border(ws, 4, grades_start, 4, end_grade_col, HEADER_BORDER)
+
+        # 4. Fill Row 5 for Buckets and Grades
+        col_idx = buckets_start
+        for hdr, width in BUCKET_HEADERS + GRADE_HEADERS:
+            cell = ws.cell(row=5, column=col_idx, value=hdr)
+            cell.fill = SUB_HEADER_FILL
+            cell.font = SUB_HEADER_FONT
+            cell.alignment = CENTER
+            cell.border = HEADER_BORDER
+            ws.column_dimensions[get_column_letter(col_idx)].width = width
+            col_idx += 1
+
+        ws.row_dimensions[4].height = 25
+        ws.row_dimensions[5].height = 20
+        ws.freeze_panes = "A6"
+
+        # Data rows (starting row 6)
+        row_num = 6
         for i, rd in enumerate(rows):
             is_total = rd.get("Category") == "Total"
-            is_alt   = (row_num - 4) % 6 in (3, 4, 5)   # shade each Total group
+            is_alt   = (row_num - 5) % 6 in (3, 4, 5)   # shade each Total group
             row_fill = MAIN_ROW_FILL if is_total else (ALT_ROW_FILL if is_alt else NO_FILL)
             row_font = DATA_BOLD_FONT if is_total else DATA_FONT
 
@@ -849,7 +889,7 @@ def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suf
                     "P.I.":  s.get("pi", 0.0),
                     "MAX":   s.get("max_marks", 0),
                     "MIN":   s.get("min_marks", 0),
-                    "AVG":   s.get("avg_marks", 0.0),
+                    "AVG%":  s.get("avg_marks", 0.0),
                 }
                 section_rows.append(row)
 
@@ -872,7 +912,7 @@ def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suf
             ("REG", 6), ("ABST", 6), ("APP", 6),
             ("PASS", 6), ("COMP", 6), ("FAIL", 6),
             ("PASS%", 8), ("P.I.", 7),
-            ("MAX", 7), ("MIN", 7), ("AVG", 7),
+            ("MAX", 7), ("MIN", 7), ("AVG%", 7),
         ]
         # Build section sheet manually (has MAX/MIN/AVG instead of buckets/grades)
         SEC_HDRS = [("Teacher", 25), ("Designation", 15), ("Section", 10), ("Category", 10)] + sec_stat_hdrs
@@ -907,7 +947,7 @@ def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suf
                 cell.border    = THIN_BORDER
                 if row_fill != NO_FILL:
                     cell.fill = row_fill
-                if hdr in ("PASS%", "P.I.", "AVG"):
+                if hdr in ("PASS%", "P.I.", "AVG%"):
                     _apply_number_format(cell, val)
             row_num += 1
 
@@ -1100,7 +1140,8 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
                     stream_data=None, ro_data=None, toppers_data=None, sub_toppers_data=None,
                     students_90=None, students_a1=None, students_a1_main=None, students_a1_best5=None,
                     category_data=None, failure_analysis_data=None, shift_label=None,
-                    teacher_data=None, exam_year="", school_name="", kv_summary_rows=None):
+                    teacher_data=None, section_data=None, shift_data=None,
+                    exam_year="", school_name="", kv_summary_rows=None):
 
     
     # Bundle into data dict
@@ -1111,6 +1152,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         'students_90': students_90, 'students_a1': students_a1,
         'students_a1_main': students_a1_main, 'students_a1_best5': students_a1_best5,
         'failure_analysis_data': failure_analysis_data, 'teacher_data': teacher_data,
+        'section_data': section_data, 'shift_data': shift_data,
         'kv_summary_rows': kv_summary_rows
     }
     
@@ -1269,9 +1311,9 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
 
     # 2. Subject Sheets
     for code in sorted(sub_data.keys()):
-        data = sub_data[code]
-        s_name = data['subject_name']
-        s_breakdown = data.get('gender_breakdown', {})
+        sub_info = sub_data[code]
+        s_name = sub_info['subject_name']
+        s_breakdown = sub_info.get('gender_breakdown', {})
         
         sheet_rows = []
         cats = [('Boys', 'M'), ('Girls', 'F'), ('Total', 'Total')]
@@ -1282,14 +1324,15 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
             row = {
                     "Category": label,
                     "Reg": stats.get('registered', stats.get('appeared', 0)),
-                    "Absent": stats.get('absent', 0),
-                    "Appeared": stats.get('appeared', 0),
-                    "Failed": stats.get('fail', 0),
-                    "Passed": stats.get('passed', 0),
-                    "Pass %": stats.get('pass_percentage', 0),
+                    "Abst": stats.get('absent', 0),
+                    "App": stats.get('appeared', 0),
+                    "Pass": stats.get('passed', 0),
+                    "Fail": stats.get('fail', 0),
+                    "Pass%": stats.get('pass_percentage', 0),
+                    "P.I.": stats.get('average_pi', 0),
                     "Max Mrk": stats.get('max_marks', 0),
                     "Min Mrk": stats.get('min_marks', 0),
-                    "Avg Mrk": stats.get('avg_marks', 0),
+                    "Avg%": stats.get('avg_marks', 0),
                     "90-100": s_buckets.get('90-100', 0),
                     "75-89.9": s_buckets.get('75-89.9', 0),
                     "60-74.9": s_buckets.get('60-74.9', 0),
@@ -1301,15 +1344,15 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                     "C1": s_grades.get('C1', 0), "C2": s_grades.get('C2', 0),
                     "D1": s_grades.get('D1', 0), "D2": s_grades.get('D2', 0),
                     "E": s_grades.get('E', 0),
-                    "NxW": stats.get('nxw', 0), "P.I.": stats.get('average_pi', 0)
+                    "NxW": stats.get('nxw', 0),
             }
             sheet_rows.append(row)
             
         df_sub = pd.DataFrame(sheet_rows)
-        cols = ["Category", "Reg", "Absent", "Appeared", "Failed", "Passed", "Pass %",
-                "Max Mrk", "Min Mrk", "Avg Mrk",
+        cols = ["Category", "Reg", "Abst", "App", "Pass", "Fail", "Pass%",
+                "P.I.", "Max Mrk", "Min Mrk", "Avg%",
                 "90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33",
-                "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E", "NxW", "P.I."]
+                "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E", "NxW"]
         df_sub = df_sub.reindex(columns=cols)
         
         sheet_name = f"{code}{final_subject_suffix}"
@@ -1343,8 +1386,8 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                     cell.border = THIN_BORDER
                     cell.alignment = CENTER if col_idx > 1 else LEFT_ALIGN
                     
-                    # Apply Number Format to Pass % (col 7), Avg Mrk (col 10), P.I. (last col)
-                    if col_idx in (7, 10, num_cols):
+                    # Apply Number Format to Pass% (col 7), P.I. (col 8), Avg% (col 11)
+                    if col_idx in (7, 8, 11):
                         _apply_number_format(cell, cell.value)
                         
                     if is_total:
@@ -1355,12 +1398,11 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                         if is_alt: cell.fill = ALT_ROW_FILL
                         
         ws.column_dimensions['A'].width = 12
-        for x in range(2, 8): ws.column_dimensions[get_column_letter(x)].width = 10
-        for x in range(8, 11): ws.column_dimensions[get_column_letter(x)].width = 10  # Max/Min/Avg
-        for x in range(11, 17): ws.column_dimensions[get_column_letter(x)].width = 8  # Buckets
-        for x in range(17, 26): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
-        ws.column_dimensions[get_column_letter(26)].width = 6   # NxW
-        ws.column_dimensions[get_column_letter(27)].width = 8   # P.I.
+        for x in range(2, 9): ws.column_dimensions[get_column_letter(x)].width = 10  # Reg-PI
+        for x in range(9, 12): ws.column_dimensions[get_column_letter(x)].width = 10  # Max/Min/Avg%
+        for x in range(12, 18): ws.column_dimensions[get_column_letter(x)].width = 8  # Buckets
+        for x in range(18, 27): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
+        ws.column_dimensions[get_column_letter(27)].width = 7   # NxW
         
         ws.freeze_panes = "A5"
         
@@ -1422,6 +1464,28 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
             sub_info = next((sub for sub in student.get('subjects', []) if str(sub.get('subject_code')) == code), {})
             cat = "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls"
             
+            # Derive subject-specific status from grade/marks
+            sub_grade = str(sub_info.get("grade", "")).strip().upper()
+            sub_marks_str = str(sub_info.get("marks", "")).strip().upper()
+            
+            is_absent = sub_grade in ('AB', 'ABSENT', 'ABST') or sub_marks_str in ('AB', 'ABSENT', 'ABST')
+            is_fail = sub_grade in ('E', 'F', 'FAIL')
+            
+            if not is_absent and not is_fail:
+                if sub_marks_str.isdigit():
+                    if int(sub_marks_str) < 33:
+                        is_fail = True
+                elif not sub_marks_str and not sub_grade:
+                    # Both marks and grade are empty -> Absent
+                    is_absent = True
+            
+            if is_absent:
+                sub_status = "ABSENT"
+            elif is_fail:
+                sub_status = "FAIL"
+            else:
+                sub_status = "PASS"
+            
             ws.cell(row=dt_start_row, column=1, value=s_no).alignment = CENTER
             ws.cell(row=dt_start_row, column=2, value=student.get("roll_no")).alignment = CENTER
             
@@ -1431,13 +1495,25 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
             ws.cell(row=dt_start_row, column=6, value=cat).alignment = CENTER
             ws.cell(row=dt_start_row, column=7, value=sub_info.get("marks", "")).alignment = CENTER
             ws.cell(row=dt_start_row, column=8, value=sub_info.get("grade", "")).alignment = CENTER
-            ws.cell(row=dt_start_row, column=9, value=student.get("result_status", "")).alignment = CENTER
+            ws.cell(row=dt_start_row, column=9, value=sub_status).alignment = CENTER
+            
+            # Red fill for FAIL and ABSENT rows
+            fail_fill = PatternFill(start_color="FFCCCC", end_color="FFCCCC", fill_type="solid")
+            absent_fill = PatternFill(start_color="FFE0CC", end_color="FFE0CC", fill_type="solid")
+            fail_font = Font(name='Calibri', size=10, bold=True, color="CC0000")
             
             for cx in range(1, 10):
                 cell_format = ws.cell(row=dt_start_row, column=cx)
-                cell_format.font = DATA_FONT
                 cell_format.border = THIN_BORDER
-                if is_alt: cell_format.fill = ALT_ROW_FILL
+                if is_fail:
+                    cell_format.fill = fail_fill
+                    cell_format.font = fail_font
+                elif is_absent:
+                    cell_format.fill = absent_fill
+                    cell_format.font = DATA_FONT
+                else:
+                    cell_format.font = DATA_FONT
+                    if is_alt: cell_format.fill = ALT_ROW_FILL
                 
             is_alt = not is_alt
             dt_start_row += 1
@@ -1464,6 +1540,51 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
         
         sheet_name = f"Stream_Analysis{sheet_suffix}"
         _create_formatted_summary_sheet(workbook, sheet_name, f"STREAM WISE ANALYSIS: {full_shift_suffix}", stream_rows, "Class XII", exam_year=exam_year)
+
+    # 4b. Section-wise Analysis
+    section_data = data.get('section_data')
+    if section_data:
+        section_rows = []
+        for sec_name in sorted(section_data.keys()):
+            categories = section_data[sec_name]
+            cats = [('Boys', 'Boys'), ('Girls', 'Girls'), ('Total', 'Total')]
+            for label, key in cats:
+                stats = categories.get(key, {})
+                row_data = stats.copy()
+                row_data['label'] = f"Section {sec_name} - {label}"
+                section_rows.append(row_data)
+            # Spacer row between sections
+            section_rows.append({"label": ""})
+        
+        sheet_name = f"Section_Analysis{sheet_suffix}"
+        _create_formatted_summary_sheet(
+            workbook, sheet_name,
+            f"SECTION WISE ANALYSIS{full_shift_suffix}",
+            section_rows, class_display_label, exam_year=exam_year
+        )
+
+    # 4c. Shift-wise Analysis
+    shift_data = data.get('shift_data')
+    if shift_data and len(shift_data) > 1:
+        shift_rows = []
+        for shift_num in sorted(shift_data.keys()):
+            categories = shift_data[shift_num]
+            shift_label_str = f"Shift {shift_num}"
+            cats = [('Boys', 'Boys'), ('Girls', 'Girls'), ('Total', 'Total')]
+            for label, key in cats:
+                stats = categories.get(key, {})
+                row_data = stats.copy()
+                row_data['label'] = f"{shift_label_str} - {label}"
+                shift_rows.append(row_data)
+            # Spacer row between shifts
+            shift_rows.append({"label": ""})
+        
+        sheet_name = f"Shift_Analysis{sheet_suffix}"
+        _create_formatted_summary_sheet(
+            workbook, sheet_name,
+            f"SHIFT WISE ANALYSIS{full_shift_suffix}",
+            shift_rows, class_display_label, exam_year=exam_year
+        )
 
     # 5. Teacher Analysis
     if teacher_data:

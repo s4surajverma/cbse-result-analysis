@@ -62,9 +62,23 @@ def _update_stats(stats, grade, marks, result_status=""):
     # --- Appeared student ---
     stats["appeared"] += 1
 
+    # --- Marks tracking (do this before pass/fail to inform decision) ---
+    try:
+        m = int(marks) if str(marks).strip().isdigit() else 0
+    except (ValueError, TypeError):
+        m = 0
+
+    has_marks = str(marks).strip().isdigit()
+
+    # --- Pass/Fail/Comp determination ---
+    # Subject-level fail: grade E OR marks < 33
+    is_fail = (grade_upper == 'E') or (has_marks and m < 33)
+
     if "COMP" in grade_upper:
         stats["comp"] += 1
-    elif grade_upper not in FAIL_GRADES and grade_upper != "":
+    elif is_fail:
+        stats["fail"] += 1
+    elif grade_upper != "":
         stats["passed"] += 1
     else:
         stats["fail"] += 1
@@ -77,12 +91,7 @@ def _update_stats(stats, grade, marks, result_status=""):
     if grade_upper in stats["grades"]:
         stats["grades"][grade_upper] += 1
 
-    # --- Marks tracking ---
-    try:
-        m = int(marks) if str(marks).strip().isdigit() else 0
-    except (ValueError, TypeError):
-        m = 0
-
+    # --- Marks stats ---
     if m > 0:
         if m > stats["max_marks"]:
             stats["max_marks"] = m
@@ -91,18 +100,19 @@ def _update_stats(stats, grade, marks, result_status=""):
         stats["total_marks_sum"] += m
 
     # --- Percentage buckets (based on raw subject marks) ---
-    if m >= 90:
-        stats["buckets"]["90-100"]  += 1
-    elif m >= 75:
-        stats["buckets"]["75-89.9"] += 1
-    elif m >= 60:
-        stats["buckets"]["60-74.9"] += 1
-    elif m >= 45:
-        stats["buckets"]["45-59.9"] += 1
-    elif m >= 33:
-        stats["buckets"]["33-44.9"] += 1
-    else:
-        stats["buckets"]["< 33"]    += 1
+    if has_marks:
+        if m >= 90:
+            stats["buckets"]["90-100"]  += 1
+        elif m >= 75:
+            stats["buckets"]["75-89.9"] += 1
+        elif m >= 60:
+            stats["buckets"]["60-74.9"] += 1
+        elif m >= 45:
+            stats["buckets"]["45-59.9"] += 1
+        elif m >= 33:
+            stats["buckets"]["33-44.9"] += 1
+        else:
+            stats["buckets"]["< 33"]    += 1
 
 
 def _finalize_stats(stats):

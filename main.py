@@ -29,6 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from core.aggregation import (
     aggregate_kv_data,
     aggregate_section_data,
+    aggregate_section_by_shift,
     aggregate_shift_data,
     aggregate_stream_wise,
     aggregate_subject_wise,
@@ -313,14 +314,91 @@ async def subject_students_api(request: Request, class_level: str, subject_code:
     for student in calculated:
         for sub in student.get('subjects', []):
             if str(sub.get('subject_code')) == subject_code:
+                grade = str(sub.get('grade', '')).strip().upper()
+                marks_str = str(sub.get('marks', '0')).strip()
+                sub_marks = int(marks_str) if marks_str.isdigit() else 0
+                
+                # Derive subject-level status
+                if grade in ('AB', 'ABSENT', 'ABST') or str(student.get('result_status', '')).strip().upper() in ('ABSENT', 'AB', 'ABST'):
+                    sub_status = 'ABSENT'
+                elif grade == 'E' or (marks_str.isdigit() and sub_marks < 33):
+                    sub_status = 'FAIL'
+                elif grade in ('COMP',) or 'COMP' in grade:
+                    sub_status = 'COMP'
+                else:
+                    sub_status = 'PASS'
+                
                 results.append({
                     "roll_no": student.get("roll_no"),
                     "name": student.get("name"),
                     "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
                     "marks": sub.get("marks", ""),
                     "grade": sub.get("grade", ""),
-                    "status": student.get("result_status", "")
+                    "status": sub_status,
+                    "section": student.get("section", ""),
                 })
+                break
+                
+    return JSONResponse(results)
+
+
+@app.get("/api/analysis/{class_level}/subjects/{subject_code}/failed")
+async def subject_failed_students_api(request: Request, class_level: str, subject_code: str, db: Session = Depends(get_db)):
+    """Return only failed students for a specific subject."""
+    calculated = _get_calculated(request, db, class_level)
+    if not calculated:
+        return JSONResponse({"error": "No data available"}, status_code=404)
+    
+    results = []
+    for student in calculated:
+        for sub in student.get('subjects', []):
+            if str(sub.get('subject_code')) == subject_code:
+                grade = str(sub.get('grade', '')).strip().upper()
+                marks_str = str(sub.get('marks', '0')).strip()
+                sub_marks = int(marks_str) if marks_str.isdigit() else 0
+                
+                # Subject-level fail: grade E OR marks < 33
+                is_fail = (grade == 'E') or (marks_str.isdigit() and sub_marks < 33)
+                
+                if is_fail:
+                    results.append({
+                        "roll_no": student.get("roll_no"),
+                        "name": student.get("name"),
+                        "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
+                        "marks": sub.get("marks", ""),
+                        "grade": sub.get("grade", ""),
+                        "section": student.get("section", ""),
+                        "overall_status": student.get("result_status", ""),
+                    })
+                break
+                
+    return JSONResponse(results)
+
+
+@app.get("/api/analysis/{class_level}/subjects/{subject_code}/absent")
+async def subject_absent_students_api(request: Request, class_level: str, subject_code: str, db: Session = Depends(get_db)):
+    """Return only absent students for a specific subject."""
+    calculated = _get_calculated(request, db, class_level)
+    if not calculated:
+        return JSONResponse({"error": "No data available"}, status_code=404)
+    
+    results = []
+    for student in calculated:
+        for sub in student.get('subjects', []):
+            if str(sub.get('subject_code')) == subject_code:
+                grade = str(sub.get('grade', '')).strip().upper()
+                student_status = str(student.get('result_status', '')).strip().upper()
+                
+                is_absent = grade in ('AB', 'ABSENT', 'ABST') or student_status in ('ABSENT', 'AB', 'ABST')
+                
+                if is_absent:
+                    results.append({
+                        "roll_no": student.get("roll_no"),
+                        "name": student.get("name"),
+                        "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
+                        "section": student.get("section", ""),
+                        "overall_status": student.get("result_status", ""),
+                    })
                 break
                 
     return JSONResponse(results)
@@ -341,6 +419,26 @@ async def shifts_page(request: Request, class_level: str, db: Session = Depends(
             "class_level": class_level,
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "shifts": shift_agg,
+            "no_data": not calculated,
+        },
+    )
+
+
+# Section-wise analysis
+
+@app.get("/analysis/{class_level}/sections", response_class=HTMLResponse)
+async def sections_page(request: Request, class_level: str, db: Session = Depends(get_db)):
+    if class_level not in ("CLASS_X", "CLASS_XII"):
+        raise HTTPException(404)
+    calculated = _get_calculated(request, db, class_level)
+    section_by_shift = aggregate_section_by_shift(calculated) if calculated else {}
+    return templates.TemplateResponse(
+        request,
+        "sections.html",
+        {
+            "class_level": class_level,
+            "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
+            "section_by_shift": section_by_shift,
             "no_data": not calculated,
         },
     )
@@ -696,6 +794,10 @@ def _get_export_data(request: Request, db: Session, class_level: str):
     session_teachers  = user_data.get(session_id, {}).get("teachers", {})
     teacher_data = aggregate_teacher_data(calc, class_level, session_mappings, session_teachers) if session_mappings else {}
 
+    # Section-wise and Shift-wise aggregation for Excel export
+    section_data = aggregate_section_data(calc)
+    shift_data = aggregate_shift_data(calc)
+
     return {
         "students": calc,
         "kv_summary": kv_summary,
@@ -710,6 +812,8 @@ def _get_export_data(request: Request, db: Session, class_level: str):
         "students_a1_best5": students_a1_best5,
         "failure_analysis_data": failure_analysis_data,
         "teacher_data": teacher_data,
+        "section_data": section_data,
+        "shift_data": shift_data,
         "main_class": class_level,
     }
 
@@ -743,6 +847,8 @@ async def export_class_results(request: Request, class_level: str, db: Session =
         failure_analysis_data=data["failure_analysis_data"],
         shift_label=None,
         teacher_data=data["teacher_data"],
+        section_data=data.get("section_data"),
+        shift_data=data.get("shift_data"),
         exam_year=meta.get('exam_year', ''), school_name=meta.get('school_name', ''),
         kv_summary_rows=data.get("kv_summary_rows", [])
     )
@@ -1154,6 +1260,75 @@ async def teacher_analysis_page(request: Request, class_level: str, db: Session 
     )
 
 
+def _get_teacher_subject_students(request, db, class_level, teacher_id, subject_code, filter_type="all"):
+    """Helper: get students for a specific teacher + subject, optionally filtered by fail/absent."""
+    calculated = _get_calculated(request, db, class_level)
+    if not calculated:
+        return []
+    
+    session_id = request.session.get("session_id")
+    session_mappings = user_data.get(session_id, {}).get("mappings", [])
+    
+    # Build mapping dict: (section, shift, subject_code) -> teacher_id
+    mapping_dict = {}
+    for m in session_mappings:
+        if m.get("class_level") == class_level:
+            key = (m.get("section", ""), m.get("shift", 1), m.get("subject_code", ""))
+            mapping_dict[key] = m.get("teacher_id")
+    
+    results = []
+    for student in calculated:
+        section = str(student.get("section", "A")).strip().upper()
+        try:
+            shift = int(student.get("shift", 1))
+        except (ValueError, TypeError):
+            shift = 1
+        
+        tid = mapping_dict.get((section, shift, subject_code))
+        if str(tid) != str(teacher_id):
+            continue
+        
+        for sub in student.get("subjects", []):
+            if str(sub.get("subject_code")) == subject_code:
+                grade = str(sub.get("grade", "")).strip().upper()
+                marks_str = str(sub.get("marks", "0")).strip()
+                sub_marks = int(marks_str) if marks_str.isdigit() else 0
+                result_status = str(student.get("result_status", "")).strip().upper()
+                
+                is_absent = grade in ("AB", "ABSENT", "ABST") or result_status in ("ABSENT", "AB", "ABST")
+                is_fail = (grade == "E") or (marks_str.isdigit() and sub_marks < 33)
+                
+                if filter_type == "failed" and not is_fail:
+                    break
+                elif filter_type == "absent" and not is_absent:
+                    break
+                
+                entry = {
+                    "roll_no": student.get("roll_no"),
+                    "name": student.get("name"),
+                    "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
+                    "section": student.get("section", ""),
+                    "marks": sub.get("marks", ""),
+                    "grade": sub.get("grade", ""),
+                    "overall_status": student.get("result_status", ""),
+                }
+                results.append(entry)
+                break
+    return results
+
+
+@app.get("/api/analysis/{class_level}/teachers/{teacher_id}/subjects/{subject_code}/failed")
+async def teacher_subject_failed_api(request: Request, class_level: str, teacher_id: str, subject_code: str, db: Session = Depends(get_db)):
+    results = _get_teacher_subject_students(request, db, class_level, teacher_id, subject_code, "failed")
+    return JSONResponse(results)
+
+
+@app.get("/api/analysis/{class_level}/teachers/{teacher_id}/subjects/{subject_code}/absent")
+async def teacher_subject_absent_api(request: Request, class_level: str, teacher_id: str, subject_code: str, db: Session = Depends(get_db)):
+    results = _get_teacher_subject_students(request, db, class_level, teacher_id, subject_code, "absent")
+    return JSONResponse(results)
+
+
 # --- About & Contact ---
 
 
@@ -1195,37 +1370,6 @@ async def about_page(request: Request):
 @app.get("/whats-new", response_class=HTMLResponse)
 async def whats_new_page(request: Request):
     return templates.TemplateResponse(request, "whats_new.html", {})
-
-@app.get('/report/{class_level}', response_class=HTMLResponse)
-async def full_report_page(request: Request, class_level: str, db: Session = Depends(get_db)):
-    if class_level not in ('CLASS_X', 'CLASS_XII'):
-        raise HTTPException(404)
-    data = _get_export_data(request, db, class_level)
-    if not data:
-        return templates.TemplateResponse(request, 'report.html', {'no_data': True, 'class_level': class_level, 'class_label': 'Class X' if class_level == 'CLASS_X' else 'Class XII'})
-
-    calculated = data['students']
-    subject_toppers = data.get('subject_toppers', [])
-    meta = _get_meta(request)
-
-    return templates.TemplateResponse(request, 'report.html', {
-        'class_level': class_level,
-        'class_label': 'Class X' if class_level == 'CLASS_X' else 'Class XII',
-        'no_data': False,
-        'school_name': meta.get('school_name', 'Unknown KV'),
-        'summary': data.get('kv_summary', {}).get('school_summary', {}),
-        'grade_dist': data.get('kv_summary', {}).get('grade_distribution', {}),
-        'gender': data.get('kv_summary', {}).get('gender_breakdown', {}),
-        'subject_summary': data.get('subject_summary', {}).get(class_level, {}),
-        'toppers': data.get('toppers_summary', []),
-        'subject_toppers': subject_toppers,
-        'failures': data.get('failure_analysis_data', []),
-        'students_90': data.get('students_90', []),
-        'students_a1': data.get('students_a1', []),
-        'streams': data.get('stream_summary', {}),
-        'exam_year': meta.get('exam_year', ''),
-    })
-
 
 # --- Superuser Dashboard ---
 

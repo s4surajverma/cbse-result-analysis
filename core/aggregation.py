@@ -31,6 +31,7 @@ def _init_stats():
         'registered': 0, 'absent': 0, 'appeared': 0, 'passed': 0, 'comp': 0, 'fail': 0,
         'total_pi': 0.0, 'pi_count': 0, 'mean_pi': 0.0, 'pass_percentage': 0.0, 'nxw': 0,
         'max_marks': 0, 'min_marks': 999, 'total_marks_sum': 0,
+        'pct_sum': 0.0, 'pct_count': 0,
         'grades': {g: 0 for g in WEIGHTS},
         'buckets': {'90-100': 0, '75-89.9': 0, '60-74.9': 0, '45-59.9': 0, '33-44.9': 0, '< 33': 0},
     }
@@ -51,6 +52,13 @@ def _finalize(stats):
         stats['pass_percentage'] = 0.0
         stats['avg_marks'] = 0.0
     
+    # Compute avg_pct from accumulated percentage data
+    pct_count = stats.get('pct_count', 0)
+    if pct_count > 0:
+        stats['avg_pct'] = round(stats.get('pct_sum', 0.0) / pct_count, 2)
+    else:
+        stats['avg_pct'] = 0.0
+
     if stats.get('min_marks') == 999:
         stats['min_marks'] = 0
 
@@ -118,6 +126,10 @@ def _update_groups(groups, flags, pi, student_grades, percentage):
                 stats['buckets']['33-44.9'] += 1
             else:
                 stats['buckets']['< 33'] += 1
+        # Track percentage average (excludes UFM)
+        if has_buckets and percentage > 0:
+            stats['pct_sum'] = stats.get('pct_sum', 0.0) + percentage
+            stats['pct_count'] = stats.get('pct_count', 0) + 1
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -269,6 +281,53 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
 # 2. SECTION-WISE AGGREGATION
 # ═════════════════════════════════════════════════════════════════════════
 
+def aggregate_section_by_shift(students):
+    """
+    Returns section-wise analysis grouped by shift:
+    { shift_num: { section_name: { 'Boys': stats, 'Girls': stats, 'Total': stats } } }
+    """
+    if not students:
+        return {}
+    result = {}
+    for s in students:
+        try:
+            shift = int(s.get('shift', 1) or 1)
+        except (ValueError, TypeError):
+            shift = 1
+        sec = str(s.get('section', 'Unknown') or 'Unknown').strip().upper()
+        gender = str(s.get('gender', 'M') or 'M').upper()
+
+        if shift not in result:
+            result[shift] = {}
+        if sec not in result[shift]:
+            result[shift][sec] = {'Boys': _init_stats(), 'Girls': _init_stats(), 'Total': _init_stats()}
+
+        groups = [result[shift][sec]['Total']]
+        if gender in ['M', 'BOY', 'MALE']:
+            groups.append(result[shift][sec]['Boys'])
+        elif gender in ['F', 'GIRL', 'FEMALE']:
+            groups.append(result[shift][sec]['Girls'])
+
+        flags = _result_flags(s.get('result_status', ''))
+        pi = s.get('pi_value', 0)
+        percentage = s.get('percentage', 0.0)
+        student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
+
+        # Track registered and absent manually (not done by _update_groups)
+        for st in groups:
+            st['registered'] += 1
+            if flags['is_absent']:
+                st['absent'] += 1
+
+        _update_groups(groups, flags, pi, student_grades, percentage)
+
+    for shift_num, sections in result.items():
+        for sec_name, cats in sections.items():
+            for cat_name, stats in cats.items():
+                _finalize(stats)
+    return result
+
+
 def aggregate_section_data(students):
     if not students:
         return {}
@@ -288,6 +347,13 @@ def aggregate_section_data(students):
         pi = s.get('pi_value', 0)
         percentage = s.get('percentage', 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
+
+        # Track registered and absent manually
+        for st in groups:
+            st['registered'] += 1
+            if flags['is_absent']:
+                st['absent'] += 1
+
         _update_groups(groups, flags, pi, student_grades, percentage)
 
     for sec, g in sections.items():
@@ -467,6 +533,13 @@ def aggregate_shift_data(students):
         pi = float(s.get('pi_value', 0.0) or 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
         percentage = s.get('percentage', 0.0)
+        
+        # Track registered and absent manually
+        for st in groups:
+            st['registered'] += 1
+            if flags['is_absent']:
+                st['absent'] += 1
+                
         _update_groups(groups, flags, pi, student_grades, percentage)
 
     final = {}
@@ -519,6 +592,13 @@ def aggregate_stream_wise(students):
         pi = float(student.get('pi_value', 0.0) or 0.0)
         student_grades = [sub.get('grade', '') for sub in student.get('pi_subjects', student.get('subjects', [])) if sub.get('grade')]
         percentage = student.get('percentage', 0.0)
+        
+        # Track registered and absent manually
+        for st in groups:
+            st['registered'] += 1
+            if flags['is_absent']:
+                st['absent'] += 1
+                
         _update_groups(groups, flags, pi, student_grades, percentage)
 
     final = {}
