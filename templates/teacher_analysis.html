@@ -151,7 +151,8 @@
                                 <th rowspan="2" style="vertical-align:middle;color:var(--primary-light)">Avg%</th>
                                 <th colspan="6" class="text-center"
                                     style="border-bottom:1px solid rgba(255,255,255,0.15)">Marks % Between</th>
-                                <th colspan="9" class="text-center"
+                                {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+                                <th colspan="{{ grade_keys|length }}" class="text-center"
                                     style="border-bottom:1px solid rgba(255,255,255,0.15)">Grades</th>
                             </tr>
                             <tr>
@@ -161,15 +162,9 @@
                                 <th class="text-center" style="font-size:0.72rem">45-59.9</th>
                                 <th class="text-center" style="font-size:0.72rem">33-44.9</th>
                                 <th class="text-center" style="font-size:0.72rem">&lt;33</th>
-                                <th class="text-center" style="font-size:0.72rem">A1</th>
-                                <th class="text-center" style="font-size:0.72rem">A2</th>
-                                <th class="text-center" style="font-size:0.72rem">B1</th>
-                                <th class="text-center" style="font-size:0.72rem">B2</th>
-                                <th class="text-center" style="font-size:0.72rem">C1</th>
-                                <th class="text-center" style="font-size:0.72rem">C2</th>
-                                <th class="text-center" style="font-size:0.72rem">D1</th>
-                                <th class="text-center" style="font-size:0.72rem">D2</th>
-                                <th class="text-center" style="font-size:0.72rem">E</th>
+                                {% for g in grade_keys %}
+                                <th class="text-center" style="font-size:0.72rem">{{ g }}</th>
+                                {% endfor %}
                             </tr>
                         </thead>
                         <tbody>
@@ -200,7 +195,7 @@
                                 <td class="text-center">{{ s.buckets.get('45-59.9', 0) }}</td>
                                 <td class="text-center">{{ s.buckets.get('33-44.9', 0) }}</td>
                                 <td class="text-center">{{ s.buckets.get('< 33', 0) }}</td>
-                                {% for g in ["A1","A2","B1","B2","C1","C2","D1","D2","E"] %}
+                                {% for g in grade_keys %}
                                 <td class="text-center">{{ s.grades.get(g, 0) }}</td>
                                 {% endfor %}
                             </tr>
@@ -243,10 +238,18 @@
                             <tr{% if cat_name=="Total" %} class="fw-bold table-active" {% endif %}>
                                 <td>{{ cat_name }}</td>
                                 <td>{{ s.registered }}</td>
-                                <td>{{ s.absent }}</td>
+                                <td>
+                                    {% if s.absent > 0 %}
+                                    <a href="javascript:void(0)" class="text-secondary fw-bold text-decoration-none clickable-count" onclick="openTeacherSectionStudents('absent', '{{ tid }}', '{{ sec_name }}')">{{ s.absent }}</a>
+                                    {% else %}{{ s.absent }}{% endif %}
+                                </td>
                                 <td>{{ s.appeared }}</td>
                                 <td>{{ s.passed }}</td>
-                                <td>{{ s.fail }}</td>
+                                <td>
+                                    {% if s.fail > 0 %}
+                                    <a href="javascript:void(0)" class="text-danger fw-bold text-decoration-none clickable-count" onclick="openTeacherSectionStudents('failed', '{{ tid }}', '{{ sec_name }}')">{{ s.fail }}</a>
+                                    {% else %}{{ s.fail }}{% endif %}
+                                </td>
                                 <td>{{ s.pass_percentage|format_number }}%</td>
                                 <td>{{ s.pi|format_number }}</td>
                                 <td>{{ s.max_marks }}</td>
@@ -466,6 +469,105 @@ function openTeacherStudents(type, teacherId, subjectCode, subjectName) {
                 data.forEach((s, i) => {
                     const tr = document.createElement('tr');
                     tr.innerHTML = `<td style="color:var(--text-muted)">${i+1}</td><td>${s.roll_no||''}</td><td class="fw-bold">${s.name||''}</td><td>${s.category||''}</td><td>${s.section||''}</td>`;
+                    tbody.appendChild(tr);
+                });
+            }
+        })
+        .catch(() => {
+            document.getElementById('tsmLoading').classList.add('d-none');
+            document.getElementById('tsmError').classList.remove('d-none');
+        });
+}
+
+function openTeacherSectionStudents(type, teacherId, section) {
+    const isFailed = type === 'failed';
+    const modal = new bootstrap.Modal(document.getElementById('teacherStudentModal'));
+    const header = document.getElementById('tsmHeader');
+    const icon = document.getElementById('tsmIcon');
+    const title = document.getElementById('tsmTitle');
+    const count = document.getElementById('tsmCount');
+    const spinner = document.getElementById('tsmSpinner');
+    
+    if (isFailed) {
+        header.style.background = 'linear-gradient(135deg, rgba(239,68,68,0.08), rgba(239,68,68,0.02))';
+        icon.className = 'bi bi-exclamation-triangle-fill me-1';
+        icon.style.color = '#ef4444';
+        title.innerText = `Section ${section} — Failed Students`;
+        count.style.background = '#ef4444';
+        spinner.style.color = '#ef4444';
+    } else {
+        header.style.background = 'linear-gradient(135deg, rgba(107,114,128,0.08), rgba(107,114,128,0.02))';
+        icon.className = 'bi bi-person-x-fill me-1';
+        icon.style.color = '#6b7280';
+        title.innerText = `Section ${section} — Absent Students`;
+        count.style.background = '#6b7280';
+        spinner.style.color = '#6b7280';
+    }
+    
+    count.innerText = '';
+    document.getElementById('tsmLoading').classList.remove('d-none');
+    document.getElementById('tsmContent').classList.add('d-none');
+    document.getElementById('tsmError').classList.add('d-none');
+    document.getElementById('tsmEmpty').classList.add('d-none');
+    
+    modal.show();
+    
+    fetch(`/api/analysis/{{ class_level }}/teachers/${teacherId}/sections/${section}/${type}`)
+        .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+        .then(data => {
+            document.getElementById('tsmLoading').classList.add('d-none');
+            
+            if (!data || data.length === 0) {
+                document.getElementById('tsmEmpty').classList.remove('d-none');
+                document.getElementById('tsmEmptyText').innerText = isFailed ? 'No failed students found.' : 'No absent students found.';
+                count.innerText = '0';
+                return;
+            }
+            
+            document.getElementById('tsmContent').classList.remove('d-none');
+            count.innerText = `${data.length} ${isFailed ? 'Failed' : 'Absent'}`;
+            
+            const cards = document.getElementById('tsmSummaryCards');
+            const boys = data.filter(s => s.category === 'Boys').length;
+            const girls = data.filter(s => s.category === 'Girls').length;
+            const accentColor = isFailed ? '#ef4444' : '#6b7280';
+            const accentBg = isFailed ? 'rgba(239,68,68,0.06)' : 'rgba(107,114,128,0.06)';
+            const accentBorder = isFailed ? 'rgba(239,68,68,0.15)' : 'rgba(107,114,128,0.15)';
+            
+            cards.innerHTML = `
+                <div class="tsm-card" style="background:${accentBg};border:1px solid ${accentBorder}">
+                    <div><div class="tsm-val" style="color:${accentColor}">${data.length}</div><div class="tsm-lbl" style="color:${accentColor}">Total</div></div>
+                </div>
+                <div class="tsm-card" style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2)">
+                    <div><div class="tsm-val" style="color:#3b82f6">${boys}</div><div class="tsm-lbl" style="color:#3b82f6">Boys</div></div>
+                </div>
+                <div class="tsm-card" style="background:rgba(236,72,153,0.08);border:1px solid rgba(236,72,153,0.2)">
+                    <div><div class="tsm-val" style="color:#ec4899">${girls}</div><div class="tsm-lbl" style="color:#ec4899">Girls</div></div>
+                </div>
+            `;
+            
+            const thead = document.getElementById('tsmTableHead');
+            const tbody = document.getElementById('tsmTableBody');
+            
+            if (isFailed) {
+                thead.innerHTML = '<tr><th class="py-3 px-4">#</th><th class="py-3 px-4">Roll Number</th><th class="py-3 px-4">Student Name</th><th class="py-3 px-4">Category</th><th class="py-3 px-4">Subject</th><th class="py-3 px-4">Marks</th><th class="py-3 px-4">Grade</th><th class="py-3 px-4">Overall Result</th></tr>';
+                tbody.innerHTML = '';
+                data.forEach((s, i) => {
+                    let ovBadge = '';
+                    const ov = (s.overall_status||'').toUpperCase();
+                    if (ov === 'PASS') ovBadge = '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-1">PASS</span>';
+                    else if (ov.includes('COMP')) ovBadge = `<span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 px-3 py-1">${s.overall_status}</span>`;
+                    else ovBadge = `<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-3 py-1">${s.overall_status}</span>`;
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td style="color:var(--text-muted)">${i+1}</td><td>${s.roll_no||''}</td><td class="fw-bold">${s.name||''}</td><td>${s.category||''}</td><td>${s.subject_code||''}</td><td class="text-danger fw-bold">${s.marks!==''?s.marks:'-'}</td><td><span class="text-danger fw-bold">${s.grade||'-'}</span></td><td>${ovBadge}</td>`;
+                    tbody.appendChild(tr);
+                });
+            } else {
+                thead.innerHTML = '<tr><th class="py-3 px-4">#</th><th class="py-3 px-4">Roll Number</th><th class="py-3 px-4">Student Name</th><th class="py-3 px-4">Category</th><th class="py-3 px-4">Subject</th></tr>';
+                tbody.innerHTML = '';
+                data.forEach((s, i) => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td style="color:var(--text-muted)">${i+1}</td><td>${s.roll_no||''}</td><td class="fw-bold">${s.name||''}</td><td>${s.category||''}</td><td>${s.subject_code||''}</td>`;
                     tbody.appendChild(tr);
                 });
             }

@@ -112,15 +112,10 @@
                     <th>45-59</th>
                     <th>33-44</th>
                     <th>&lt;33</th>
-                    <th>A1</th>
-                    <th>A2</th>
-                    <th>B1</th>
-                    <th>B2</th>
-                    <th>C1</th>
-                    <th>C2</th>
-                    <th>D1</th>
-                    <th>D2</th>
-                    <th>E</th>
+                    {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+                    {% for g in grade_keys %}
+                    <th>{{ g }}</th>
+                    {% endfor %}
                 </tr>
             </thead>
             <tbody>
@@ -142,7 +137,7 @@
                     <td>{{ gender.Total.buckets['45-59.9'] }}</td>
                     <td>{{ gender.Total.buckets['33-44.9'] }}</td>
                     <td>{{ gender.Total.buckets['< 33']|default(0, true) }}</td>
-                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in grade_keys %}
                     <td>{{ grade_dist[g] }}</td>
                     {% endfor %}
                 </tr>
@@ -164,7 +159,7 @@
                     <td>{{ gender.M.buckets['45-59.9'] }}</td>
                     <td>{{ gender.M.buckets['33-44.9'] }}</td>
                     <td>{{ gender.M.buckets['< 33']|default(0, true) }}</td>
-                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in grade_keys %}
                     <td>{{ gender.M.grades[g] }}</td>
                     {% endfor %}
                 </tr>
@@ -186,7 +181,7 @@
                     <td>{{ gender.F.buckets['45-59.9'] }}</td>
                     <td>{{ gender.F.buckets['33-44.9'] }}</td>
                     <td>{{ gender.F.buckets['< 33']|default(0, true) }}</td>
-                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in grade_keys %}
                     <td>{{ gender.F.grades[g] }}</td>
                     {% endfor %}
                 </tr>
@@ -217,7 +212,7 @@
                     <td>{{ st.buckets['45-59.9'] }}</td>
                     <td>{{ st.buckets['33-44.9'] }}</td>
                     <td>{{ st.buckets['< 33']|default(0, true) }}</td>
-                            {% for g in ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
+                            {% for g in grade_keys %}
                     <td>{{ st.grades[g] }}</td>
                     {% endfor %}
                 </tr>
@@ -236,12 +231,14 @@
         <div class="glass-card-static h-100">
             <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-bar-chart me-2"
                     style="color:var(--primary-light)"></i>Grade Distribution</h6>
-            {% set max_grade = [grade_dist.A1, grade_dist.A2, grade_dist.B1, grade_dist.B2, grade_dist.C1,
-            grade_dist.C2, grade_dist.D1, grade_dist.D2, grade_dist.E] | max %}
+            {% set max_grade = 0 %}
+            {% for g in grade_keys %}
+                {% if grade_dist[g] > max_grade %}{% set max_grade = grade_dist[g] %}{% endif %}
+            {% endfor %}
             <div class="grade-bar-container">
-                {% for g, cls in
-                [('A1','bar-a1'),('A2','bar-a2'),('B1','bar-b1'),('B2','bar-b2'),('C1','bar-c1'),('C2','bar-c2'),('D1','bar-d1'),('D2','bar-d2'),('E','bar-e')]
-                %}
+                {% for g in grade_keys %}
+                {% set cls = 'bar-' ~ g|lower %}
+                {% if g == 'D1' or g == 'D2' %}{% set cls = 'bar-d' %}{% endif %}
                 <div class="grade-bar">
                     <div class="grade-count">{{ grade_dist[g] }}</div>
                     <div class="bar {{ cls }}"

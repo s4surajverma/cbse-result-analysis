@@ -1,16 +1,21 @@
 """
 CBSE Result Parser - Ported from parser/cbse_parser.py
 Parses CBSE gazette text files into structured student records.
-Supports both 2025 format (marks + grades) and 2026 format (marks only).
+Supports both formats where grades are supplied (marks + grades) and where grades are not supplied (marks only).
 """
 import re
 
 
 # ── CBSE Standard Marks-to-Grade Conversion Table ──────────────────────
+# Official CBSE grading scale (for marks-only gazette files)
+# Reference: School-issued grading scale as per CBSE circular
+# Grades: A1 (91-100), A2 (81-90), B1 (71-80), B2 (61-70),
+#         C1 (51-60), C2 (41-50), D (33-40), E (<33, Failed)
 def marks_to_grade(marks):
     """
-    Convert numeric marks to CBSE grade using the standard conversion table.
-    Used for 2026 format where grades are not present in the gazette file.
+    Convert numeric marks to CBSE grade using the official conversion table.
+    Used ONLY for files where grades are not present in the gazette.
+    Files with grades supplied by CBSE do NOT use this function.
     """
     try:
         m = int(marks)
@@ -29,11 +34,9 @@ def marks_to_grade(marks):
     elif m >= 41:
         return "C2"
     elif m >= 33:
-        return "D1"
-    elif m >= 21:
-        return "D2"
+        return "D"    # 33-40: D grade (passing)
     else:
-        return "E"
+        return "E"    # 0-32: E grade (Failed in this subject)
 
 
 def _detect_marks_line_format(tokens, num_subject_codes):

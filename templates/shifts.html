@@ -40,7 +40,8 @@
                         <th rowspan="2" class="align-middle">P.I.</th>
                         <th rowspan="2" class="align-middle text-center">Avg. %</th>
                         <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students Marks % Between</th>
-                        <th colspan="9" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
+                        {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+                        <th colspan="{{ grade_keys|length }}" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
                     </tr>
                     <tr>
                         <th>Regd</th>
@@ -50,7 +51,9 @@
                         <th>Comp</th>
                         <th>E.R.</th>
                         <th>90+</th><th>75-89</th><th>60-74</th><th>45-59</th><th>33-44</th><th>&lt;33</th>
-                        <th>A1</th><th>A2</th><th>B1</th><th>B2</th><th>C1</th><th>C2</th><th>D1</th><th>D2</th><th>E</th>
+                        {% for g in grade_keys %}
+                        <th>{{ g }}</th>
+                        {% endfor %}
                     </tr>
                 </thead>
                 <tbody>
@@ -73,7 +76,7 @@
                         <td>{{ s.buckets['45-59.9'] }}</td>
                         <td>{{ s.buckets['33-44.9'] }}</td>
                         <td>{{ s.buckets['< 33']|default(0, true) }}</td>
-                        {% for g in ["A1","A2","B1","B2","C1","C2","D1","D2","E"] %}
+                        {% for g in grade_keys %}
                         <td>{{ s.grades[g] }}</td>
                         {% endfor %}
                     </tr>

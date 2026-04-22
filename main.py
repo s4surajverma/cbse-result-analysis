@@ -64,7 +64,7 @@ except ModuleNotFoundError:
 # App Setup
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="KVS CBSE Result Analyser", version="2.0.0")
+app = FastAPI(title="KVS CBSE Result Analyser", version="1.4.0")
 
 user_data = {}  # {session_id: {CLASS_X: [...], CLASS_XII: [...], 'meta': {school_name, exam_year}}}
 
@@ -172,6 +172,7 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
             "meta": meta,
             "school_name": meta.get('school_name', ''),
             "exam_year": meta.get('exam_year', ''),
+            "format_version": meta.get('format_version', '2025'),
         },
     )
 
@@ -269,6 +270,7 @@ async def analysis_page(request: Request, class_level: str, db: Session = Depend
             "streams": stream_agg,
             "school_name": actual_school_name,
             "exam_year": meta.get('exam_year', ''),
+            "format_version": meta.get('format_version', '2025'),
         }
     except Exception as e:
         import traceback
@@ -301,6 +303,7 @@ async def subjects_page(request: Request, class_level: str, db: Session = Depend
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "subjects": subject_agg,
             "no_data": not calculated,
+            "format_version": _get_meta(request).get('format_version', '2025'),
         },
     )
 
@@ -420,6 +423,7 @@ async def shifts_page(request: Request, class_level: str, db: Session = Depends(
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "shifts": shift_agg,
             "no_data": not calculated,
+            "format_version": _get_meta(request).get('format_version', '2025'),
         },
     )
 
@@ -440,6 +444,7 @@ async def sections_page(request: Request, class_level: str, db: Session = Depend
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "section_by_shift": section_by_shift,
             "no_data": not calculated,
+            "format_version": _get_meta(request).get('format_version', '2025'),
         },
     )
 
@@ -460,6 +465,7 @@ async def streams_page(request: Request, class_level: str, db: Session = Depends
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "streams": stream_agg,
             "no_data": not calculated,
+            "format_version": _get_meta(request).get('format_version', '2025'),
         },
     )
 
@@ -576,6 +582,7 @@ async def students_page(request: Request, class_level: str, db: Session = Depend
                 "calc_mode": calc_mode,
                 "extra_subs": extra_subs,
                 "no_data": not calculated,
+                "format_version": _get_meta(request).get('format_version', '2025'),
             },
         )
     except Exception as e:
@@ -653,6 +660,7 @@ async def upload_result(
         'school_name': metadata.get('school_name', ''),
         'exam_year': metadata.get('exam_year', ''),
         'school_code': metadata.get('school_code', ''),
+        'format_version': metadata.get('format_version', '2025'),
     }
 
     try:
@@ -815,6 +823,7 @@ def _get_export_data(request: Request, db: Session, class_level: str):
         "section_data": section_data,
         "shift_data": shift_data,
         "main_class": class_level,
+        "format_version": _get_meta(request).get('format_version', '2025'),
     }
 
 
@@ -849,6 +858,7 @@ async def export_class_results(request: Request, class_level: str, db: Session =
         teacher_data=data["teacher_data"],
         section_data=data.get("section_data"),
         shift_data=data.get("shift_data"),
+        format_version=data.get("format_version", "2025"),
         exam_year=meta.get('exam_year', ''), school_name=meta.get('school_name', ''),
         kv_summary_rows=data.get("kv_summary_rows", [])
     )
@@ -1256,6 +1266,7 @@ async def teacher_analysis_page(request: Request, class_level: str, db: Session 
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "teacher_data": teacher_agg,
             "no_data": not calculated,
+            "format_version": _get_meta(request).get('format_version', '2025'),
         },
     )
 
@@ -1326,6 +1337,75 @@ async def teacher_subject_failed_api(request: Request, class_level: str, teacher
 @app.get("/api/analysis/{class_level}/teachers/{teacher_id}/subjects/{subject_code}/absent")
 async def teacher_subject_absent_api(request: Request, class_level: str, teacher_id: str, subject_code: str, db: Session = Depends(get_db)):
     results = _get_teacher_subject_students(request, db, class_level, teacher_id, subject_code, "absent")
+    return JSONResponse(results)
+
+def _get_teacher_section_students(request, db, class_level, teacher_id, section, filter_type="all"):
+    """Helper: get students for a specific teacher + section, optionally filtered by fail/absent."""
+    calculated = _get_calculated(request, db, class_level)
+    if not calculated:
+        return []
+    
+    session_id = request.session.get("session_id")
+    session_mappings = user_data.get(session_id, {}).get("mappings", [])
+    
+    mapping_dict = {}
+    for m in session_mappings:
+        if m.get("class_level") == class_level:
+            key = (m.get("section", ""), m.get("shift", 1), m.get("subject_code", ""))
+            mapping_dict[key] = m.get("teacher_id")
+    
+    results = []
+    for student in calculated:
+        stu_section = str(student.get("section", "A")).strip().upper()
+        if stu_section != section.upper():
+            continue
+            
+        try:
+            shift = int(student.get("shift", 1))
+        except (ValueError, TypeError):
+            shift = 1
+            
+        for sub in student.get("subjects", []):
+            subject_code = str(sub.get("subject_code"))
+            tid = mapping_dict.get((stu_section, shift, subject_code))
+            if str(tid) != str(teacher_id):
+                continue
+                
+            grade = str(sub.get("grade", "")).strip().upper()
+            marks_str = str(sub.get("marks", "0")).strip()
+            sub_marks = int(marks_str) if marks_str.isdigit() else 0
+            result_status = str(student.get("result_status", "")).strip().upper()
+            
+            is_absent = grade in ("AB", "ABSENT", "ABST") or result_status in ("ABSENT", "AB", "ABST")
+            is_fail = (grade == "E") or (marks_str.isdigit() and sub_marks < 33)
+            
+            if filter_type == "failed" and not is_fail:
+                continue
+            elif filter_type == "absent" and not is_absent:
+                continue
+            
+            entry = {
+                "roll_no": student.get("roll_no"),
+                "name": student.get("name"),
+                "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
+                "section": student.get("section", ""),
+                "marks": sub.get("marks", ""),
+                "grade": sub.get("grade", ""),
+                "overall_status": student.get("result_status", ""),
+                "subject_code": f"{get_subject_name(class_level, subject_code) or subject_code} ({subject_code})",
+            }
+            results.append(entry)
+            
+    return results
+
+@app.get("/api/analysis/{class_level}/teachers/{teacher_id}/sections/{section}/failed")
+async def teacher_section_failed_api(request: Request, class_level: str, teacher_id: str, section: str, db: Session = Depends(get_db)):
+    results = _get_teacher_section_students(request, db, class_level, teacher_id, section, "failed")
+    return JSONResponse(results)
+
+@app.get("/api/analysis/{class_level}/teachers/{teacher_id}/sections/{section}/absent")
+async def teacher_section_absent_api(request: Request, class_level: str, teacher_id: str, section: str, db: Session = Depends(get_db)):
+    results = _get_teacher_section_students(request, db, class_level, teacher_id, section, "absent")
     return JSONResponse(results)
 
 

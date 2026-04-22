@@ -7,7 +7,7 @@ The Excel import is used ONLY for mapping section/shift/gender onto students.
 """
 from core.subject_master import get_subject_name
 
-WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D1": 2, "D2": 1, "E": 0}
+WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D": 2, "D1": 2, "D2": 1, "E": 0}  # D=2026-format, D1/D2=2025-format
 FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F"}
 
 # Status / grade values that indicate an absent student (from CBSE gazette)

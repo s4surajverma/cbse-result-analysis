@@ -7,7 +7,8 @@ GRADE_POINTS = {
     'A1': 8, 'A2': 7,
     'B1': 6, 'B2': 5,
     'C1': 4, 'C2': 3,
-    'D1': 2, 'D2': 1,
+    'D': 2,             # 2026 format: D grade (33-40 marks)
+    'D1': 2, 'D2': 1,  # 2025 format: kept for backward compatibility
     'E': 0, 'E1': 0, 'E2': 0,
     'AB': 0, 'ABST': 0,
     'FAIL': 0
@@ -66,7 +67,12 @@ def calculate_student_pi(student, class_level="CLASS_X", calc_mode="main_5"):
         return sorted(subs, key=lambda x: _get_marks_int(x.get('marks', 0)), reverse=True)
 
     def _loc_get_points(grade):
-        g_map = {'A1': 8, 'A2': 7, 'B1': 6, 'B2': 5, 'C1': 4, 'C2': 3, 'D1': 2, 'D2': 1, 'E': 0, 'AB': 0, 'ABST': 0}
+        g_map = {
+            'A1': 8, 'A2': 7, 'B1': 6, 'B2': 5, 'C1': 4, 'C2': 3,
+            'D': 2,            # 2026-format derived grade
+            'D1': 2, 'D2': 1, # 2025-format CBSE-issued grades
+            'E': 0, 'AB': 0, 'ABST': 0
+        }
         return g_map.get(str(grade).strip().upper(), 0)
 
     # Determine base subjects for calculation

@@ -130,7 +130,7 @@ def _write_title_row(ws, title, last_col, row=1):
     style_range_border(ws, row, 'A', row, last_col, THIN_BORDER)
     ws.row_dimensions[row].height = 30
 
-def _write_subtitle_row(ws, class_label, last_col, row=2, exam_year="", school_name=""):
+def _write_subtitle_row(ws, class_label, last_col, row=2, exam_year=""):
 
     """
     Writes the standard subtitle row: "Class | Year Session"
@@ -526,22 +526,20 @@ def _style_detail_sheet(ws, title, num_cols, class_label, exam_year="", school_n
 
 # ─── Summary Sheet Creator (School, Stream) ──────────────────────────────
 
-def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, class_label, exam_year="", school_name=""):
+def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, class_label, exam_year="", school_name="", format_version="2025"):
 
     """
     Creates a professional formatted summary sheet.
     rows_data: List of dicts with keys: label, registered, absent, appeared, passed, comp, fail,
                pass_percentage, average_pi, avg_pct, buckets, grades
     class_label: e.g. "Class X" or "Combined"
-
-    Column layout (25 cols, A–Y):
-      A=B/G, B=Regd, C=Abst, D=App, E=Pass, F=Comp, G=E.R.,
-      H=Pass%, I=P.I., J=Avg.%,
-      K-P=Buckets (6), Q-Y=Grades (9)
     """
     ws = workbook.create_sheet(sheet_name)
-
-    LAST_COL = 'Y'  # 25 columns
+    
+    grade_order = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"] if format_version == "2025" else ["A1", "A2", "B1", "B2", "C1", "C2", "D", "E"]
+    num_grades = len(grade_order)
+    total_cols = 16 + num_grades  # A-P is 16 columns
+    LAST_COL = get_column_letter(total_cols)
 
     # ── Row 1: Title ──
     _write_title_row(ws, title, LAST_COL, row=1)
@@ -560,7 +558,7 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
         ('I4:I5', 'P.I.'),
         ('J4:J5', 'Avg. %'),
         ('K4:P4', 'Number of students securing\nMarks % between'),
-        ('Q4:Y4', 'Number of Grades'),
+        (f'Q4:{LAST_COL}4', 'Number of Grades'),
     ]
 
     from openpyxl.utils.cell import range_boundaries
@@ -576,16 +574,18 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
     sub_headers = {
         'B5': 'Regd', 'C5': 'Abst', 'D5': 'App', 'E5': 'Pass', 'F5': 'Comp', 'G5': 'E.R.',
         'K5': '90% &\nabove', 'L5': '75 to\n89.9%', 'M5': '60 to\n74.9%',
-        'N5': '45 to\n59.9%', 'O5': '33 to\n44.9%', 'P5': '< 33%',
-        'Q5': 'A1', 'R5': 'A2', 'S5': 'B1', 'T5': 'B2',
-        'U5': 'C1', 'V5': 'C2', 'W5': 'D1', 'X5': 'D2', 'Y5': 'E',
+        'N5': '45 to\n59.9%', 'O5': '33 to\n44.9%', 'P5': '< 33%'
     }
+    for i, g in enumerate(grade_order):
+        col_letter = get_column_letter(17 + i)
+        sub_headers[f'{col_letter}5'] = g
+
     for cell_ref, text in sub_headers.items():
         ws[cell_ref] = text
 
-    # Style header rows 4–5 (columns A to Y = 1 to 25)
+    # Style header rows 4–5
     for row_idx in [4, 5]:
-        for col_idx in range(1, 26):
+        for col_idx in range(1, total_cols + 1):
             cell = ws.cell(row=row_idx, column=col_idx)
             if row_idx == 4:
                 cell.fill = HEADER_FILL
@@ -678,8 +678,7 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
             cell.font = row_font; cell.alignment = CENTER; cell.border = THIN_BORDER
             if row_fill != NO_FILL: cell.fill = row_fill
 
-        # Grades (Q-Y, columns 17-25)
-        grade_order = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]
+        # Grades (Q-...)
         for j, g in enumerate(grade_order):
             cell = ws.cell(row=current_row, column=17 + j)
             cell.value = grades.get(g, 0)
@@ -694,7 +693,7 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
         ws.column_dimensions[get_column_letter(col_idx)].width = 10
     for col_idx in range(11, 17):  # K–P Marks bucket cols
         ws.column_dimensions[get_column_letter(col_idx)].width = 10
-    for col_idx in range(17, 26):  # Q–Y Grade cols
+    for col_idx in range(17, total_cols + 1):  # Grade cols
         ws.column_dimensions[get_column_letter(col_idx)].width = 6
 
     # Freeze panes set to A6 above
@@ -705,7 +704,7 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
 
 # ─── Teacher Analysis Sheets ─────────────────────────────────────────────
 
-def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suffix=""):
+def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suffix="", format_version="2025"):
     """
     Creates two sheets per export:
       • "Teacher-Subject Analysis"  — one row per (teacher, subject, category)
@@ -725,7 +724,7 @@ def _write_teacher_detailed_sheet(workbook, teacher_data, class_label, sheet_suf
         return
 
     BUCKET_KEYS = ["90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33"]
-    GRADE_KEYS  = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]
+    GRADE_KEYS  = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"] if format_version == "2025" else ["A1", "A2", "B1", "B2", "C1", "C2", "D", "E"]
     CATEGORIES  = [("Boys", "Boys"), ("Girls", "Girls"), ("Total", "Total")]
 
     sorted_tids = sorted(teacher_data.keys(), key=lambda t: teacher_data[t]["name"])
@@ -996,13 +995,15 @@ def _write_analysis_sheet(workbook, sheet_name, title, data_rows, context_header
         ws.column_dimensions[get_column_letter(col_idx)].width = width
         col_idx += 1
         
-    # Fixed Headers
     headers = [
         ("Category", 10), ("App", 6), ("Pass", 6), ("Comp", 6), ("E.R.", 6),
         ("Pass %", 8), ("P.I.", 6)
     ]
     headers += [("90-100", 6), ("75-89", 6), ("60-74", 6), ("45-59", 6), ("33-44", 6), ("< 33", 6)] # Buckets
-    headers += [("A1", 4), ("A2", 4), ("B1", 4), ("B2", 4), ("C1", 4), ("C2", 4), ("D1", 4), ("D2", 4), ("E", 4)] # Grades
+    
+    grade_keys = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"] if format_version == "2025" else ["A1", "A2", "B1", "B2", "C1", "C2", "D", "E"]
+    for g in grade_keys:
+        headers.append((g, 4))
     
     for header, width in headers:
         cell = ws.cell(row=row_num, column=col_idx)
@@ -1068,8 +1069,7 @@ def _write_analysis_sheet(workbook, sheet_name, title, data_rows, context_header
             
         # Grades
         grades = row_data.get('grades', {})
-        g_keys = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]
-        for g in g_keys:
+        for g in grade_keys:
             cell = ws.cell(row=row_num, column=c)
             cell.value = grades.get(g, 0)
             cell.font = row_font
@@ -1096,7 +1096,15 @@ def export_combined_report(output_path, data_x=None, data_xii=None, shift_label=
         # 1. Combined School Summary
         summary_rows = []
         school_name = ""
-        
+        exam_year = ""
+        format_version = "2025"
+        if data_xii: 
+            exam_year = data_xii.get('exam_year', "")
+            format_version = data_xii.get('format_version', "2025")
+        elif data_x: 
+            exam_year = data_x.get('exam_year', "")
+            format_version = data_x.get('format_version', "2025")
+            
         def add_summary_rows(kv_sum, prefix):
             nonlocal school_name
             if not kv_sum: return
@@ -1120,7 +1128,7 @@ def export_combined_report(output_path, data_x=None, data_xii=None, shift_label=
         if exam_year:
             title += f" — {exam_year}"
         
-        _create_formatted_summary_sheet(workbook, 'School_Summary', title, summary_rows, "Class X & XII", exam_year=exam_year)
+        _create_formatted_summary_sheet(workbook, 'School_Summary', title, summary_rows, "Class X & XII", exam_year=exam_year, format_version=format_version)
         
         # 2. Results
         # For Class X: Subject Sheets have NO suffix (e.g. "041"), Index is "Index_Class_X"
@@ -1141,7 +1149,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
                     students_90=None, students_a1=None, students_a1_main=None, students_a1_best5=None,
                     category_data=None, failure_analysis_data=None, shift_label=None,
                     teacher_data=None, section_data=None, shift_data=None,
-                    exam_year="", school_name="", kv_summary_rows=None):
+                    exam_year="", school_name="", kv_summary_rows=None, format_version="2025"):
 
     
     # Bundle into data dict
@@ -1153,7 +1161,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         'students_a1_main': students_a1_main, 'students_a1_best5': students_a1_best5,
         'failure_analysis_data': failure_analysis_data, 'teacher_data': teacher_data,
         'section_data': section_data, 'shift_data': shift_data,
-        'kv_summary_rows': kv_summary_rows
+        'kv_summary_rows': kv_summary_rows, 'format_version': format_version
     }
     
 
@@ -1203,7 +1211,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
 
         if exam_year:
             title += f" — {exam_year}"
-        _create_formatted_summary_sheet(workbook, 'School_Summary', title, school_rows, class_name, exam_year=exam_year)
+        _create_formatted_summary_sheet(workbook, 'School_Summary', title, school_rows, class_name, exam_year=exam_year, format_version=format_version)
         
         # 2. Detailed Sheets (No suffix for single export)
         _write_class_analysis_results(writer, data, class_name, "", "", shift_label, exam_year=exam_year)
@@ -1240,6 +1248,7 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
     students_a1_best5 = data.get('students_a1_best5')
     failure_analysis_data = data.get('failure_analysis_data')
     teacher_data = data.get('teacher_data')
+    format_version = data.get('format_version', '2025')
     
     # FALLBACK teacher data
     if not teacher_data and students:
@@ -1342,17 +1351,20 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                     "A1": s_grades.get('A1', 0), "A2": s_grades.get('A2', 0),
                     "B1": s_grades.get('B1', 0), "B2": s_grades.get('B2', 0),
                     "C1": s_grades.get('C1', 0), "C2": s_grades.get('C2', 0),
-                    "D1": s_grades.get('D1', 0), "D2": s_grades.get('D2', 0),
                     "E": s_grades.get('E', 0),
-                    "NxW": stats.get('nxw', 0),
             }
+            if format_version == "2025":
+                row.update({"D1": s_grades.get('D1', 0), "D2": s_grades.get('D2', 0)})
+            else:
+                row.update({"D": s_grades.get('D', 0)})
+            row["NxW"] = stats.get('nxw', 0)
             sheet_rows.append(row)
             
         df_sub = pd.DataFrame(sheet_rows)
+        grade_cols = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"] if format_version == "2025" else ["A1", "A2", "B1", "B2", "C1", "C2", "D", "E"]
         cols = ["Category", "Reg", "Abst", "App", "Pass", "Fail", "Pass%",
                 "P.I.", "Max Mrk", "Min Mrk", "Avg%",
-                "90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33",
-                "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E", "NxW"]
+                "90-100", "75-89.9", "60-74.9", "45-59.9", "33-44.9", "< 33"] + grade_cols + ["NxW"]
         df_sub = df_sub.reindex(columns=cols)
         
         sheet_name = f"{code}{final_subject_suffix}"
@@ -1401,8 +1413,8 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
         for x in range(2, 9): ws.column_dimensions[get_column_letter(x)].width = 10  # Reg-PI
         for x in range(9, 12): ws.column_dimensions[get_column_letter(x)].width = 10  # Max/Min/Avg%
         for x in range(12, 18): ws.column_dimensions[get_column_letter(x)].width = 8  # Buckets
-        for x in range(18, 27): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
-        ws.column_dimensions[get_column_letter(27)].width = 7   # NxW
+        for x in range(18, 18 + len(grade_cols)): ws.column_dimensions[get_column_letter(x)].width = 6  # Grades
+        ws.column_dimensions[get_column_letter(18 + len(grade_cols))].width = 7   # NxW
         
         ws.freeze_panes = "A5"
         
@@ -1539,7 +1551,7 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
             stream_rows.append(row_data)
         
         sheet_name = f"Stream_Analysis{sheet_suffix}"
-        _create_formatted_summary_sheet(workbook, sheet_name, f"STREAM WISE ANALYSIS: {full_shift_suffix}", stream_rows, "Class XII", exam_year=exam_year)
+        _create_formatted_summary_sheet(workbook, sheet_name, f"STREAM WISE ANALYSIS: {full_shift_suffix}", stream_rows, "Class XII", exam_year=exam_year, format_version=format_version)
 
     # 4b. Section-wise Analysis
     section_data = data.get('section_data')
@@ -1560,7 +1572,7 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
         _create_formatted_summary_sheet(
             workbook, sheet_name,
             f"SECTION WISE ANALYSIS{full_shift_suffix}",
-            section_rows, class_display_label, exam_year=exam_year
+            section_rows, class_display_label, exam_year=exam_year, format_version=format_version
         )
 
     # 4c. Shift-wise Analysis
@@ -1583,12 +1595,12 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
         _create_formatted_summary_sheet(
             workbook, sheet_name,
             f"SHIFT WISE ANALYSIS{full_shift_suffix}",
-            shift_rows, class_display_label, exam_year=exam_year
+            shift_rows, class_display_label, exam_year=exam_year, format_version=format_version
         )
 
     # 5. Teacher Analysis
     if teacher_data:
-        _write_teacher_detailed_sheet(workbook, teacher_data, class_display_label, sheet_suffix=sheet_suffix)
+        _write_teacher_detailed_sheet(workbook, teacher_data, class_display_label, sheet_suffix=sheet_suffix, format_version=format_version)
 
     # 6. Toppers
     if toppers_data:
@@ -1756,7 +1768,11 @@ def export_combined_report(output_path, data_x, data_xii, shift_label=None, exam
         if exam_year:
             title += f" — {exam_year}"
         
-        _create_formatted_summary_sheet(workbook, 'School_Summary', title, summary_rows, "Class X & XII", exam_year=exam_year)
+        format_version = "2025"
+        if data_xii: format_version = data_xii.get('format_version', "2025")
+        elif data_x: format_version = data_x.get('format_version', "2025")
+        
+        _create_formatted_summary_sheet(workbook, 'School_Summary', title, summary_rows, "Class X & XII", exam_year=exam_year, format_version=format_version)
         
         # 2. Results
         # For Class X: Subject Sheets have NO suffix (e.g. "041"), Index is "Index_Class_X"

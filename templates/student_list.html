@@ -217,7 +217,7 @@
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-percent"></i></div>
                 <div class="stat-value-lg text-primary-c" id="modalPctDyn">—</div>
-                <div class="stat-label-sm">Avg. % (Dyn)</div>
+                <div class="stat-label-sm">Percentage</div>
             </div>
             <div class="modal-stat-card">
                 <div class="stat-icon-sm"><i class="bi bi-trophy"></i></div>
@@ -385,7 +385,7 @@ function getGradeClass(grade) {
     if (g === 'B2') return 'subj-grade-b2';
     if (g === 'C1') return 'subj-grade-c1';
     if (g === 'C2') return 'subj-grade-c2';
-    if (g === 'D1' || g === 'D2') return 'subj-grade-d';
+    if (g === 'D' || g === 'D1' || g === 'D2') return 'subj-grade-d';
     if (g === 'E') return 'subj-grade-e';
     return '';
 }
@@ -398,7 +398,7 @@ function getBarClass(grade) {
     if (g === 'B2') return 'bar-b2';
     if (g === 'C1') return 'bar-c1';
     if (g === 'C2') return 'bar-c2';
-    if (g === 'D1' || g === 'D2') return 'bar-d';
+    if (g === 'D' || g === 'D1' || g === 'D2') return 'bar-d';
     if (g === 'E') return 'bar-e';
     return '';
 }

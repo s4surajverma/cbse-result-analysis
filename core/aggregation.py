@@ -5,7 +5,7 @@ Provides KV, section, subject, shift, stream, failure, and topper analysis.
 from core.subject_master import get_subject_name, detect_class_level
 
 # ── Grade weights ────────────────────────────────────────────────────────
-WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D1": 2, "D2": 1, "E": 0}
+WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D": 2, "D1": 2, "D2": 1, "E": 0}  # D=2026-format, D1/D2=2025-format
 FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F", "AB", "ABSENT"}
 
 
