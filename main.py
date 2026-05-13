@@ -30,6 +30,7 @@ from core.aggregation import (
     aggregate_kv_data,
     aggregate_section_data,
     aggregate_section_by_shift,
+    aggregate_subject_by_shift_section,
     aggregate_shift_data,
     aggregate_stream_wise,
     aggregate_subject_wise,
@@ -436,6 +437,8 @@ async def sections_page(request: Request, class_level: str, db: Session = Depend
         raise HTTPException(404)
     calculated = _get_calculated(request, db, class_level)
     section_by_shift = aggregate_section_by_shift(calculated) if calculated else {}
+    subject_shift_agg = aggregate_subject_by_shift_section(calculated, class_level) if calculated else {}
+    meta = _get_meta(request)
     return templates.TemplateResponse(
         request,
         "sections.html",
@@ -443,8 +446,10 @@ async def sections_page(request: Request, class_level: str, db: Session = Depend
             "class_level": class_level,
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
             "section_by_shift": section_by_shift,
+            "subject_shift_agg": subject_shift_agg,
             "no_data": not calculated,
-            "format_version": _get_meta(request).get('format_version', '2025'),
+            "format_version": meta.get('format_version', '2025'),
+            "exam_year": meta.get('exam_year', ''),
         },
     )
 
@@ -805,6 +810,7 @@ def _get_export_data(request: Request, db: Session, class_level: str):
     # Section-wise and Shift-wise aggregation for Excel export
     section_data = aggregate_section_data(calc)
     shift_data = aggregate_shift_data(calc)
+    subject_shift_agg = aggregate_subject_by_shift_section(calc, class_level)
 
     return {
         "students": calc,
@@ -822,6 +828,7 @@ def _get_export_data(request: Request, db: Session, class_level: str):
         "teacher_data": teacher_data,
         "section_data": section_data,
         "shift_data": shift_data,
+        "subject_shift_agg": subject_shift_agg,
         "main_class": class_level,
         "format_version": _get_meta(request).get('format_version', '2025'),
     }
@@ -858,6 +865,7 @@ async def export_class_results(request: Request, class_level: str, db: Session =
         teacher_data=data["teacher_data"],
         section_data=data.get("section_data"),
         shift_data=data.get("shift_data"),
+        subject_shift_agg=data.get("subject_shift_agg"),
         format_version=data.get("format_version", "2025"),
         exam_year=meta.get('exam_year', ''), school_name=meta.get('school_name', ''),
         kv_summary_rows=data.get("kv_summary_rows", [])

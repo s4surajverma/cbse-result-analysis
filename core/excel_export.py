@@ -1148,7 +1148,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
                     stream_data=None, ro_data=None, toppers_data=None, sub_toppers_data=None,
                     students_90=None, students_a1=None, students_a1_main=None, students_a1_best5=None,
                     category_data=None, failure_analysis_data=None, shift_label=None,
-                    teacher_data=None, section_data=None, shift_data=None,
+                    teacher_data=None, section_data=None, shift_data=None, subject_shift_agg=None,
                     exam_year="", school_name="", kv_summary_rows=None, format_version="2025"):
 
     
@@ -1161,6 +1161,7 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         'students_a1_main': students_a1_main, 'students_a1_best5': students_a1_best5,
         'failure_analysis_data': failure_analysis_data, 'teacher_data': teacher_data,
         'section_data': section_data, 'shift_data': shift_data,
+        'subject_shift_agg': subject_shift_agg,
         'kv_summary_rows': kv_summary_rows, 'format_version': format_version
     }
     
@@ -1217,6 +1218,184 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         _write_class_analysis_results(writer, data, class_name, "", "", shift_label, exam_year=exam_year)
     
 
+
+
+def _write_section_subject_sheet(workbook, subject_shift_agg, class_display_label,
+                                  sheet_suffix="", format_version="2025", exam_year=""):
+    """
+    Writes a 'SecSubject_Analysis' sheet with the structure:
+        Shift N  (divider row)
+          Subject name [code]  (sub-header row)
+            Section A | App | Pass | Fail | Pass% | Avg Mrk | Max | Min | buckets | grades
+            Section B | ...
+          Subject name [code]
+            ...
+        Shift N+1
+          ...
+    Subject-level Total stats only (no Boys/Girls breakdown).
+    """
+    sheet_name = f"SecSubject_Analysis{sheet_suffix}"[:31]
+    ws = workbook.create_sheet(title=sheet_name)
+
+    grade_keys = (
+        ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]
+        if format_version == "2025"
+        else ["A1", "A2", "B1", "B2", "C1", "C2", "D", "E"]
+    )
+
+    # ── Style constants specific to this sheet ──────────────────────────
+    SHIFT_FILL   = PatternFill(start_color="1F3864", end_color="1F3864", fill_type="solid")
+    SHIFT_FONT   = Font(size=11, bold=True, color="FFFFFF", name="Calibri")
+    SUBJ_FILL    = PatternFill(start_color="2E75B6", end_color="2E75B6", fill_type="solid")
+    SUBJ_FONT    = Font(size=10, bold=True, color="FFFFFF", name="Calibri")
+    SEC_FONT     = Font(size=9, color="000000", name="Calibri")
+    SEC_BOLD     = Font(size=9, bold=True, color="000000", name="Calibri")
+    _CENTER      = Alignment(horizontal="center", vertical="center")
+    _LEFT        = Alignment(horizontal="left", vertical="center")
+    _THIN_BORDER = Border(
+        left=Side(style="thin"), right=Side(style="thin"),
+        top=Side(style="thin"), bottom=Side(style="thin")
+    )
+
+    # ── Build column headers ─────────────────────────────────────────────
+    data_headers = [
+        ("Section",  10),
+        ("App",       6),  ("Pass",  6),  ("Fail",  6),
+        ("Pass%",     8),  ("Avg Mrk", 9),
+        ("Max",       6),  ("Min",   6),
+        ("90-100",    7),  ("75-89", 7),  ("60-74", 7),
+        ("45-59",     7),  ("33-44", 7),  ("<33",   6),
+    ]
+    for g in grade_keys:
+        data_headers.append((g, 5))
+    total_cols = len(data_headers)
+
+    # ── Title rows ───────────────────────────────────────────────────────
+    title_text = f"SECTION-WISE SUBJECT ANALYSIS — {class_display_label}"
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=total_cols)
+    tc = ws.cell(row=1, column=1, value=title_text)
+    tc.font   = Font(size=13, bold=True, color="FFFFFF", name="Calibri")
+    tc.fill   = PatternFill(start_color="1F3864", end_color="1F3864", fill_type="solid")
+    tc.alignment = _CENTER
+
+    subtitle = class_display_label + (f" | Year {exam_year}" if exam_year else "")
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=total_cols)
+    sc = ws.cell(row=2, column=1, value=subtitle)
+    sc.font      = Font(size=10, bold=True, color="1F3864", name="Calibri")
+    sc.alignment = _CENTER
+
+    ws.row_dimensions[3].height = 5  # spacer
+
+    current_row = 4
+
+    # ── Gather and sort shifts ───────────────────────────────────────────
+    all_shifts = set()
+    for sub_data in subject_shift_agg.values():
+        all_shifts.update(sub_data.get('shifts', {}).keys())
+
+    for shift_num in sorted(all_shifts):
+        # ── Shift divider row ────────────────────────────────────────────
+        ws.merge_cells(
+            start_row=current_row, start_column=1,
+            end_row=current_row, end_column=total_cols
+        )
+        shift_cell = ws.cell(row=current_row, column=1, value=f"  Shift {shift_num}")
+        shift_cell.font      = SHIFT_FONT
+        shift_cell.fill      = SHIFT_FILL
+        shift_cell.alignment = _LEFT
+        ws.row_dimensions[current_row].height = 18
+        current_row += 1
+
+        # ── Sort subjects by name ─────────────────────────────────────────
+        sorted_subs = sorted(
+            subject_shift_agg.items(),
+            key=lambda kv: kv[1].get('subject_name', kv[0])
+        )
+
+        for code, sub_data in sorted_subs:
+            shifts_map = sub_data.get('shifts', {})
+            if shift_num not in shifts_map:
+                continue
+            sec_map = shifts_map[shift_num]
+            if not sec_map:
+                continue
+
+            sub_name = sub_data.get('subject_name', f'Subject {code}')
+
+            # ── Subject sub-header ────────────────────────────────────────
+            ws.merge_cells(
+                start_row=current_row, start_column=1,
+                end_row=current_row, end_column=total_cols
+            )
+            subj_cell = ws.cell(
+                row=current_row, column=1,
+                value=f"  {sub_name}  [{code}]"
+            )
+            subj_cell.font      = SUBJ_FONT
+            subj_cell.fill      = SUBJ_FILL
+            subj_cell.alignment = _LEFT
+            ws.row_dimensions[current_row].height = 16
+            current_row += 1
+
+            # ── Column header row ─────────────────────────────────────────
+            for col_idx, (h_label, col_width) in enumerate(data_headers, start=1):
+                hc = ws.cell(row=current_row, column=col_idx, value=h_label)
+                hc.font      = Font(size=9, bold=True, color="FFFFFF", name="Calibri")
+                hc.fill      = PatternFill(start_color="5B9BD5", end_color="5B9BD5", fill_type="solid")
+                hc.alignment = _CENTER
+                hc.border    = _THIN_BORDER
+                ws.column_dimensions[get_column_letter(col_idx)].width = col_width
+            current_row += 1
+
+            # ── Section data rows (sorted alphabetically) ──────────────────
+            is_alt = False
+            for sec_name in sorted(sec_map.keys()):
+                s = sec_map[sec_name]
+                row_fill = (
+                    PatternFill(start_color="EDF2F9", end_color="EDF2F9", fill_type="solid")
+                    if is_alt else PatternFill(fill_type=None)
+                )
+
+                row_vals = [
+                    sec_name,
+                    s.get('appeared', 0),
+                    s.get('passed', 0),
+                    s.get('fail', 0),
+                    s.get('pass_percentage', 0.0),
+                    s.get('avg_marks', 0.0),
+                    s.get('max_marks', 0),
+                    s.get('min_marks', 0),
+                    s['buckets'].get('90-100', 0),
+                    s['buckets'].get('75-89.9', 0),
+                    s['buckets'].get('60-74.9', 0),
+                    s['buckets'].get('45-59.9', 0),
+                    s['buckets'].get('33-44.9', 0),
+                    s['buckets'].get('< 33', 0),
+                ]
+                for g in grade_keys:
+                    row_vals.append(s['grades'].get(g, 0))
+
+                for col_idx, val in enumerate(row_vals, start=1):
+                    dc = ws.cell(row=current_row, column=col_idx, value=val)
+                    dc.font      = SEC_FONT
+                    dc.border    = _THIN_BORDER
+                    dc.alignment = _CENTER if col_idx > 1 else _LEFT
+                    if row_fill.fill_type:
+                        dc.fill = row_fill
+                    # Format percentage columns
+                    if col_idx == 5 and isinstance(val, (int, float)):
+                        dc.number_format = '0.00'
+
+                current_row += 1
+                is_alt = not is_alt
+
+            # Small spacer between subjects
+            current_row += 1
+
+        # Spacer between shifts
+        current_row += 1
+
+    ws.freeze_panes = "A4"
 
 
 def _write_class_analysis_results(writer, data, class_display_label, title_suffix, sheet_suffix, shift_label, index_name=None, subject_suffix=None, exam_year="", school_name=""):
@@ -1553,7 +1732,7 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
         sheet_name = f"Stream_Analysis{sheet_suffix}"
         _create_formatted_summary_sheet(workbook, sheet_name, f"STREAM WISE ANALYSIS: {full_shift_suffix}", stream_rows, "Class XII", exam_year=exam_year, format_version=format_version)
 
-    # 4b. Section-wise Analysis
+    # 4b. Section-wise Analysis (Summary)
     section_data = data.get('section_data')
     if section_data:
         section_rows = []
@@ -1567,12 +1746,24 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
                 section_rows.append(row_data)
             # Spacer row between sections
             section_rows.append({"label": ""})
-        
+
         sheet_name = f"Section_Analysis{sheet_suffix}"
         _create_formatted_summary_sheet(
             workbook, sheet_name,
             f"SECTION WISE ANALYSIS{full_shift_suffix}",
             section_rows, class_display_label, exam_year=exam_year, format_version=format_version
+        )
+
+    # 4c. Section-wise Subject Analysis (new sheet)
+    subject_shift_agg = data.get('subject_shift_agg')
+    if subject_shift_agg:
+        _write_section_subject_sheet(
+            workbook,
+            subject_shift_agg,
+            class_display_label,
+            sheet_suffix=sheet_suffix,
+            format_version=format_version,
+            exam_year=exam_year,
         )
 
     # 4c. Shift-wise Analysis

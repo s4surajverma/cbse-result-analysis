@@ -452,6 +452,45 @@
     line-height: 1.5;
     margin: 0;
 }
+
+/* Important Note — Pulsing Amber Banner */
+@keyframes importantGlow {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.0);
+        border-color: rgba(245, 158, 11, 0.35);
+        background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(251,191,36,0.04));
+    }
+    50% {
+        box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.12), 0 0 18px rgba(245, 158, 11, 0.18);
+        border-color: rgba(245, 158, 11, 0.7);
+        background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(251,191,36,0.08));
+    }
+}
+
+.important-note-box {
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    border: 1.5px solid rgba(245, 158, 11, 0.35);
+    animation: importantGlow 2.2s ease-in-out infinite;
+}
+
+.important-note-icon {
+    color: #f59e0b;
+    font-size: 1.3rem;
+    margin-top: -2px;
+    flex-shrink: 0;
+}
+
+.important-note-text {
+    font-size: 0.85rem;
+    line-height: 1.55;
+    margin: 0;
+    color: var(--text-secondary);
+}
 </style>
 {% endblock %}
 
@@ -623,6 +662,13 @@
                     </p>
                 </div>
 
+                <div class="important-note-box">
+                    <i class="bi bi-stars important-note-icon"></i>
+                    <p class="important-note-text">
+                        <strong style="color: #f59e0b;">Important Note:</strong> Please complete <strong>Step 1 — Students Mapping</strong> before uploading this file. Students Mapping tells the system which student belongs to which section and shift. Without it, the system has no way to determine the correct section for each student, and all Teacher-wise Analysis reports will reflect results only for <strong>Section A</strong> by default, which will lead to inaccurate insights.
+                    </p>
+                </div>
+
                 <div class="upload-drop" id="mappingDropZone"
                      onclick="document.getElementById('mappingFile').click()"
                      ondragover="event.preventDefault(); this.classList.add('dragover');"
@@ -719,7 +765,7 @@
 <!-- Delete Confirmation Modal -->
 <div class="modal fade" id="deleteModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="background:var(--card-bg);border:1px solid var(--border-color);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.1);">
+        <div class="modal-content" style="background:var(--bg-card, #1e293b);border:1px solid var(--border-color);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
             <div class="modal-header border-0 pt-4 px-4 pb-0">
                 <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i> Confirm Deletion</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>

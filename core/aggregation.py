@@ -512,8 +512,165 @@ def _finalize_subject_stats(stats):
 
 
 # ═════════════════════════════════════════════════════════════════════════
+# 3b. SUBJECT-BY-SHIFT-SECTION AGGREGATION  (for Subject-wise tab on Sections page)
+# ═════════════════════════════════════════════════════════════════════════
+
+def aggregate_subject_by_shift_section(students_data, class_level=None):
+    """
+    Returns subject stats grouped by shift → section.
+    Structure:
+    {
+      subject_code: {
+        "subject_name": str,
+        "shifts": {
+          shift_num (int): {
+            section_name (str): {
+              "appeared": int, "passed": int, "fail": int,
+              "pass_percentage": float, "avg_marks": float,
+              "max_marks": int, "min_marks": int,
+              "grades": {grade: count, ...},
+              "buckets": {"90-100": int, "75-89.9": int, ...}
+            }
+          }
+        }
+      }
+    }
+    No existing functions are modified by this function.
+    """
+    if not students_data:
+        return {}
+
+    def _sec_init():
+        return {
+            'appeared': 0, 'passed': 0, 'fail': 0,
+            'total_marks_sum': 0, 'max_marks': 0, 'min_marks': 999,
+            'grades': {g: 0 for g in WEIGHTS},
+            'buckets': {
+                '90-100': 0, '75-89.9': 0, '60-74.9': 0,
+                '45-59.9': 0, '33-44.9': 0, '< 33': 0
+            },
+        }
+
+    result = {}
+
+    for student in students_data:
+        # ── Resolve shift (int, default 1)
+        try:
+            shift = int(student.get('shift', 1) or 1)
+        except (ValueError, TypeError):
+            shift = 1
+
+        section = str(student.get('section', 'Unknown') or 'Unknown').strip().upper()
+        student_status = str(student.get('result_status', '')).strip().upper()
+
+        subjects = student.get('subjects', [])
+        if not subjects:
+            continue
+
+        # ── Detect class level if not provided
+        if class_level is None:
+            sub_codes = [str(s.get('subject_code', '')) for s in subjects]
+            cl = detect_class_level(sub_codes)
+        else:
+            cl = class_level
+        if not cl:
+            continue
+
+        for sub in subjects:
+            code = str(sub.get('subject_code', '')).strip()
+            if not code:
+                continue
+
+            grade = str(sub.get('grade', '')).strip().upper()
+            marks_str = str(sub.get('marks', '')).strip()
+            has_marks = marks_str.isdigit()
+            sub_marks = int(marks_str) if has_marks else 0
+
+            # ── Initialise result tree
+            if code not in result:
+                result[code] = {
+                    'subject_name': get_subject_name(cl, code) or f'Subject {code}',
+                    'shifts': {},
+                }
+            shifts_map = result[code]['shifts']
+            if shift not in shifts_map:
+                shifts_map[shift] = {}
+            if section not in shifts_map[shift]:
+                shifts_map[shift][section] = _sec_init()
+
+            stats = shifts_map[shift][section]
+
+            # ── Skip absent students (subject-level or overall)
+            is_absent = (
+                grade in ('AB', 'ABSENT', 'ABST')
+                or student_status in ('ABSENT', 'AB', 'ABST')
+            )
+            if is_absent:
+                continue
+
+            stats['appeared'] += 1
+
+            # ── Pass / Fail detection (mirrors aggregate_subject_wise logic)
+            is_fail = (grade == 'E')
+            if not is_fail and has_marks and sub_marks < 33:
+                is_fail = True
+
+            if is_fail:
+                stats['fail'] += 1
+            elif grade not in ('',):
+                stats['passed'] += 1
+
+            # ── Grade tally
+            if grade in stats['grades']:
+                stats['grades'][grade] += 1
+
+            # ── Marks stats and buckets
+            if has_marks:
+                stats['total_marks_sum'] += sub_marks
+                if sub_marks > stats['max_marks']:
+                    stats['max_marks'] = sub_marks
+                if sub_marks < stats['min_marks']:
+                    stats['min_marks'] = sub_marks
+
+                # Marks-% buckets (same thresholds as rest of codebase)
+                if sub_marks >= 90:
+                    stats['buckets']['90-100'] += 1
+                elif sub_marks >= 75:
+                    stats['buckets']['75-89.9'] += 1
+                elif sub_marks >= 60:
+                    stats['buckets']['60-74.9'] += 1
+                elif sub_marks >= 45:
+                    stats['buckets']['45-59.9'] += 1
+                elif sub_marks >= 33:
+                    stats['buckets']['33-44.9'] += 1
+                else:
+                    stats['buckets']['< 33'] += 1
+
+    # ── Finalise: compute derived fields for every section
+    for code_data in result.values():
+        for shift_sections in code_data['shifts'].values():
+            for sec_stats in shift_sections.values():
+                app = sec_stats['appeared']
+                if app > 0:
+                    sec_stats['pass_percentage'] = round(
+                        (sec_stats['passed'] / app) * 100, 2
+                    )
+                    sec_stats['avg_marks'] = round(
+                        sec_stats['total_marks_sum'] / app, 2
+                    )
+                else:
+                    sec_stats['pass_percentage'] = 0.0
+                    sec_stats['avg_marks'] = 0.0
+                if sec_stats['min_marks'] == 999:
+                    sec_stats['min_marks'] = 0
+
+    return result
+
+
+# ═════════════════════════════════════════════════════════════════════════
 # 4. SHIFT-WISE AGGREGATION
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def aggregate_shift_data(students):
     if not students:

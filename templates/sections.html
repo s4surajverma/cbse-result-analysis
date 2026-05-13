@@ -1,5 +1,129 @@
 {% extends "base.html" %}
 {% block title %}Section Analysis — {{ class_label }}{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ── Tab Pills ────────────────────────────────────────────────── */
+.sec-tab-bar {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1.75rem;
+    background: var(--bg-card, #1e293b);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 5px;
+    width: fit-content;
+}
+.sec-tab-btn {
+    padding: 0.55rem 1.4rem;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.88rem;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.sec-tab-btn:hover { background: rgba(99,102,241,0.07); color: var(--text-secondary); }
+.sec-tab-btn.active {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(99,102,241,0.28);
+}
+
+/* ── Subject-wise tab styles ──────────────────────────────────── */
+.subj-shift-card {
+    background: var(--bg-card, #1e293b);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.04);
+}
+.subj-shift-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--primary-light, #6366f1);
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.subj-block {
+    margin-bottom: 1.5rem;
+}
+.subj-block:last-child { margin-bottom: 0; }
+.subj-block-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-bottom: 0.6rem;
+    color: var(--text-primary);
+}
+.subj-code-badge {
+    background: rgba(99,102,241,0.12);
+    color: #6366f1;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-family: monospace;
+}
+/* Compact subject-section table */
+.ss-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.78rem;
+}
+.ss-table thead tr:first-child th {
+    background: rgba(99,102,241,0.08);
+    color: var(--text-secondary);
+    font-weight: 700;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.5rem 0.4rem;
+    border-bottom: 2px solid var(--border-color);
+    text-align: center;
+    white-space: nowrap;
+}
+.ss-table thead tr:first-child th:first-child { text-align: left; border-radius: 8px 0 0 0; }
+.ss-table thead tr:first-child th:last-child  { border-radius: 0 8px 0 0; }
+.ss-table tbody td {
+    padding: 0.45rem 0.4rem;
+    border-bottom: 1px solid var(--border-color);
+    text-align: center;
+    color: var(--text-secondary);
+}
+.ss-table tbody td:first-child {
+    text-align: left;
+    font-weight: 700;
+    color: var(--text-primary);
+    padding-left: 0.6rem;
+}
+.ss-table tbody tr:last-child td { border-bottom: none; }
+.ss-table tbody tr:hover td { background: rgba(99,102,241,0.04); }
+
+/* Pass% badge inline */
+.pct-badge-pass { color: #10b981; font-weight: 700; }
+.pct-badge-warn { color: #f59e0b; font-weight: 700; }
+.pct-badge-fail { color: #ef4444; font-weight: 700; }
+
+/* Grade columns — tiny */
+.grade-col { min-width: 28px; }
+</style>
+{% endblock %}
+
 {% block content %}
 <!-- Hero Header -->
 <div class="fade-in-up mb-4" style="background: linear-gradient(135deg, rgba(245,158,11,0.12) 0%, rgba(251,146,60,0.08) 50%, rgba(253,186,116,0.06) 100%); border-radius:16px; padding:1.75rem 2rem; border:1px solid rgba(245,158,11,0.15); position:relative; overflow:hidden;">
@@ -28,6 +152,21 @@
 </div>
 {% else %}
 
+<!-- ── Tab Bar ─────────────────────────────────────────────────────── -->
+<div class="sec-tab-bar fade-in-up mb-4">
+    <button class="sec-tab-btn active" id="tabSummaryBtn" onclick="switchSecTab('summary')">
+        <i class="bi bi-grid-3x3-gap"></i> Summary
+    </button>
+    <button class="sec-tab-btn" id="tabSubjectBtn" onclick="switchSecTab('subject')">
+        <i class="bi bi-book-half"></i> Subject-wise Analysis
+    </button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     TAB 1 — SUMMARY  (original content, untouched)
+══════════════════════════════════════════════════════════════════ -->
+<div id="paneSum">
+{% set grade_keys_outer = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
 {% for shift_num, sections in section_by_shift.items() | sort %}
 <div class="glass-card-static mb-4 fade-in-up">
     <h5 class="mb-3" style="font-weight:700;color:var(--primary-light)">
@@ -113,6 +252,166 @@
     {% endfor %}
 </div>
 {% endfor %}
+</div><!-- /#paneSum -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════
+     TAB 2 — SUBJECT-WISE ANALYSIS  (new)
+══════════════════════════════════════════════════════════════════ -->
+<div id="paneSub" style="display:none;">
+
+{% if not subject_shift_agg %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle me-2"></i>No subject-section data available.
+</div>
+{% else %}
+
+{% set grade_keys_sub = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+
+{# Collect all shift numbers that appear across ALL subjects, sorted #}
+{% set all_shifts = [] %}
+{% for code, sub_data in subject_shift_agg.items() %}
+    {% for shift_num in sub_data.shifts.keys() %}
+        {% if shift_num not in all_shifts %}
+            {% set _ = all_shifts.append(shift_num) %}
+        {% endif %}
+    {% endfor %}
+{% endfor %}
+
+{% for shift_num in all_shifts | sort %}
+<div class="subj-shift-card fade-in-up">
+    <div class="subj-shift-header">
+        <i class="bi bi-clock"></i>
+        Shift {{ shift_num }}
+        <span class="badge bg-secondary" style="font-size:0.7rem;vertical-align:middle;font-weight:600;">
+            {# Count sections for this shift across any subject #}
+            {% set section_set = [] %}
+            {% for code, sub_data in subject_shift_agg.items() %}
+                {% if shift_num in sub_data.shifts %}
+                    {% for sec in sub_data.shifts[shift_num].keys() %}
+                        {% if sec not in section_set %}{% set _ = section_set.append(sec) %}{% endif %}
+                    {% endfor %}
+                {% endif %}
+            {% endfor %}
+            {{ section_set | length }} Section(s)
+        </span>
+    </div>
+
+    {# Sort subjects by name for this shift #}
+    {% set sorted_subjects = subject_shift_agg.items() | sort(attribute='1.subject_name') %}
+
+    {% for code, sub_data in sorted_subjects %}
+    {% if shift_num in sub_data.shifts %}
+    {% set sec_map = sub_data.shifts[shift_num] %}
+    {% if sec_map %}
+    <div class="subj-block">
+        <div class="subj-block-title">
+            <span class="subj-code-badge">{{ code }}</span>
+            {{ sub_data.subject_name }}
+        </div>
+        <div class="table-responsive">
+            <table class="ss-table">
+                <thead>
+                    <tr>
+                        <th style="min-width:80px;">Section</th>
+                        <th>App</th>
+                        <th>Pass</th>
+                        <th>Fail</th>
+                        <th style="min-width:64px;">Pass%</th>
+                        <th style="min-width:64px;">Avg Mrk</th>
+                        <th>Max</th>
+                        <th>Min</th>
+                        <th>90+</th>
+                        <th>75-89</th>
+                        <th>60-74</th>
+                        <th>45-59</th>
+                        <th>33-44</th>
+                        <th>&lt;33</th>
+                        {% for g in grade_keys_sub %}
+                        <th class="grade-col">{{ g }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sec_name in sec_map.keys() | sort %}
+                    {% set s = sec_map[sec_name] %}
+                    <tr>
+                        <td>
+                            <span class="badge" style="background:linear-gradient(135deg,var(--primary),var(--primary-light));font-size:0.75rem;padding:0.25rem 0.6rem;">{{ sec_name }}</span>
+                        </td>
+                        <td>{{ s.appeared }}</td>
+                        <td>{{ s.passed }}</td>
+                        <td>
+                            {% if s.fail > 0 %}
+                            <span style="color:#ef4444;font-weight:700;">{{ s.fail }}</span>
+                            {% else %}{{ s.fail }}{% endif %}
+                        </td>
+                        <td>
+                            <span class="{% if s.pass_percentage >= 90 %}pct-badge-pass{% elif s.pass_percentage >= 75 %}pct-badge-warn{% else %}pct-badge-fail{% endif %}">
+                                {{ s.pass_percentage|format_number }}%
+                            </span>
+                        </td>
+                        <td style="color:var(--primary-light);font-weight:600;">{{ s.avg_marks|format_number }}</td>
+                        <td>{{ s.max_marks }}</td>
+                        <td>{{ s.min_marks }}</td>
+                        <td>{{ s.buckets['90-100'] }}</td>
+                        <td>{{ s.buckets['75-89.9'] }}</td>
+                        <td>{{ s.buckets['60-74.9'] }}</td>
+                        <td>{{ s.buckets['45-59.9'] }}</td>
+                        <td>{{ s.buckets['33-44.9'] }}</td>
+                        <td>{{ s.buckets['< 33'] }}</td>
+                        {% for g in grade_keys_sub %}
+                        <td>{{ s.grades[g] }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+    {% endfor %}
+
+</div><!-- /.subj-shift-card -->
+{% endfor %}
 
 {% endif %}
+</div><!-- /#paneSub -->
+
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function switchSecTab(tab) {
+    const paneSum = document.getElementById('paneSum');
+    const paneSub = document.getElementById('paneSub');
+    const btnSum  = document.getElementById('tabSummaryBtn');
+    const btnSub  = document.getElementById('tabSubjectBtn');
+    if (tab === 'summary') {
+        paneSum.style.display = '';
+        paneSub.style.display = 'none';
+        btnSum.classList.add('active');
+        btnSub.classList.remove('active');
+    } else {
+        paneSum.style.display = 'none';
+        paneSub.style.display = '';
+        btnSum.classList.remove('active');
+        btnSub.classList.add('active');
+    }
+    // Persist tab selection in URL without reload
+    const url = new URL(window.location.href);
+    url.searchParams.set('subtab', tab);
+    history.replaceState(null, '', url.toString());
+}
+
+// Restore tab from URL on load
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('subtab') === 'subject') {
+        switchSecTab('subject');
+    }
+})();
+</script>
 {% endblock %}
