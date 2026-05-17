@@ -2,10 +2,70 @@
 
 {% block title %}Upload Logs{% endblock %}
 
+{% block extra_head %}
+<style>
+    .log-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .unique-toggle-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 0.35rem 0.9rem;
+        border-radius: 20px;
+        border: 1px solid var(--border-color);
+        color: var(--text-secondary);
+        transition: all 0.2s ease;
+        user-select: none;
+    }
+
+    .unique-toggle-label:has(input:checked),
+    .unique-toggle-label.active {
+        background: rgba(99, 102, 241, 0.12);
+        border-color: var(--primary-light);
+        color: var(--primary-light);
+    }
+
+    .unique-toggle-label input[type="checkbox"] {
+        accent-color: var(--primary);
+        width: 15px;
+        height: 15px;
+    }
+
+    .pagination-bar {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+    }
+
+    .pagination-bar .page-info {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+        margin: 0 0.5rem;
+    }
+
+    .records-summary {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        margin-left: auto;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid px-2 px-md-4 py-4">
-    <div
-        class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary border-opacity-25">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary border-opacity-25">
         <div>
             <h2 class="mb-0 fw-bold d-flex align-items-center">
                 <i class="bi bi-database-fill-gear text-primary me-2"></i>
@@ -13,13 +73,16 @@
             </h2>
             <p class="text-secondary small mt-1 mb-0">Manage system logs and user feedback.</p>
         </div>
-        <div>
-            <a href="/superuser" class="btn btn-primary btn-sm px-3 rounded-pill fw-bold me-2">
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/superuser" class="btn btn-primary btn-sm px-3 rounded-pill fw-bold">
                 <i class="bi bi-journal-text me-1"></i>Upload Logs
             </a>
             <a href="/superuser/contact_submissions"
-                class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-bold me-2">
-                <i class="bi bi-envelope-paper me-1"></i>Feedback Submissions
+                class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-bold">
+                <i class="bi bi-envelope-paper me-1"></i>Feedback
+            </a>
+            <a href="/superuser/maintenance" class="btn btn-outline-warning btn-sm px-3 rounded-pill fw-bold">
+                <i class="bi bi-cone-striped me-1"></i>Maintenance
             </a>
             <a href="/superuser/logout" class="btn btn-outline-danger btn-sm px-3 rounded-pill fw-bold">
                 <i class="bi bi-box-arrow-right me-1"></i>Logout
@@ -27,22 +90,109 @@
         </div>
     </div>
 
-    <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
+    <!-- Controls Bar -->
+    <form method="get" action="/superuser" id="logControlsForm" class="mb-3">
+        <div class="log-controls">
+            <!-- Per-page selector -->
+            <div class="d-flex align-items-center gap-2">
+                <label for="perPageSelect" class="text-secondary small fw-semibold mb-0 text-nowrap">Show:</label>
+                <select id="perPageSelect" name="per_page" class="form-select form-select-sm rounded-pill" style="width:auto;"
+                    onchange="this.form.submit()">
+                    <option value="25"  {% if per_page == 25  %}selected{% endif %}>25</option>
+                    <option value="50"  {% if per_page == 50  %}selected{% endif %}>50</option>
+                    <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+                    <option value="0"   {% if per_page == 0   %}selected{% endif %}>All</option>
+                </select>
+                <span class="text-secondary small fw-semibold">per page</span>
+            </div>
+
+            <!-- Unique toggle -->
+            <label class="unique-toggle-label {% if unique %}active{% endif %}">
+                <input type="checkbox" name="unique" value="true"
+                    {% if unique %}checked{% endif %}
+                    onchange="this.form.submit()">
+                <i class="bi bi-funnel-fill"></i>
+                Unique Entries Only
+            </label>
+
+            <!-- Hidden page reset when changing controls -->
+            <input type="hidden" name="page" value="1">
+
+            <!-- Records summary -->
+            <span class="records-summary ms-auto">
+                <strong>{{ total_records }}</strong> record{{ 's' if total_records != 1 else '' }}
+                {% if unique %} (deduplicated){% endif %}
+            </span>
+        </div>
+    </form>
+
+    <!-- Macro: pagination bar -->
+    {% macro pagination(pos) %}
+    {% if total_pages > 1 or per_page == 0 %}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 {{ 'mb-3' if pos == 'top' else 'mt-3' }}">
+        <div class="pagination-bar">
+            <!-- First -->
+            <a href="/superuser?page=1&per_page={{ per_page }}&unique={{ 'true' if unique else 'false' }}"
+               class="btn btn-sm btn-outline-secondary rounded-pill px-2 {% if page == 1 %}disabled{% endif %}"
+               title="First page">
+                <i class="bi bi-chevron-bar-left"></i>
+            </a>
+            <!-- Prev -->
+            <a href="/superuser?page={{ [page - 1, 1]|max }}&per_page={{ per_page }}&unique={{ 'true' if unique else 'false' }}"
+               class="btn btn-sm btn-outline-secondary rounded-pill px-2 {% if page == 1 %}disabled{% endif %}"
+               title="Previous page">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+
+            <!-- Nearby page numbers -->
+            {% for p in range([1, page - 2]|max, [total_pages + 1, page + 3]|min) %}
+            <a href="/superuser?page={{ p }}&per_page={{ per_page }}&unique={{ 'true' if unique else 'false' }}"
+               class="btn btn-sm rounded-pill px-3 {{ 'btn-primary' if p == page else 'btn-outline-secondary' }}">
+                {{ p }}
+            </a>
+            {% endfor %}
+
+            <!-- Next -->
+            <a href="/superuser?page={{ [page + 1, total_pages]|min }}&per_page={{ per_page }}&unique={{ 'true' if unique else 'false' }}"
+               class="btn btn-sm btn-outline-secondary rounded-pill px-2 {% if page == total_pages %}disabled{% endif %}"
+               title="Next page">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+            <!-- Last -->
+            <a href="/superuser?page={{ total_pages }}&per_page={{ per_page }}&unique={{ 'true' if unique else 'false' }}"
+               class="btn btn-sm btn-outline-secondary rounded-pill px-2 {% if page == total_pages %}disabled{% endif %}"
+               title="Last page">
+                <i class="bi bi-chevron-bar-right"></i>
+            </a>
+
+            <span class="page-info">Page <strong>{{ page }}</strong> of <strong>{{ total_pages }}</strong></span>
+        </div>
+    </div>
+    {% endif %}
+    {% endmacro %}
+
+    <!-- Top Pagination -->
+    {{ pagination('top') }}
+
+    <!-- Table -->
+    <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-0">
         <div class="table-responsive">
             <table class="table table-hover table-striped align-middle mb-0">
                 <thead class="table-dark">
                     <tr>
-                        <th class="ps-4">No.</th>
+                        <th class="ps-4" style="width:5%">No.</th>
                         <th>School Name</th>
-                        <th>Exam Year</th>
-                        <th>Class Level</th>
-                        <th>Timestamp (IST)</th>
+                        <th style="width:10%">Exam Year</th>
+                        <th style="width:12%">Class Level</th>
+                        <th style="width:18%">Timestamp (IST)</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for log in logs %}
                     <tr>
-                        <td class="ps-4 text-secondary">{{ loop.index }}</td>
+                        <td class="ps-4 text-secondary">
+                            {{ (page - 1) * per_page + loop.index if per_page > 0 else loop.index }}
+                        </td>
                         <td class="fw-bold">{{ log.school_name }}</td>
                         <td><span class="badge bg-secondary px-2 py-1">{{ log.exam_year }}</span></td>
                         <td>
@@ -55,8 +205,7 @@
                             {% endif %}
                         </td>
                         <td class="text-secondary small font-monospace">
-                            <i class="bi bi-clock me-1"></i>{{ log.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if
-                            log.uploaded_at else 'Unknown' }}
+                            <i class="bi bi-clock me-1"></i>{{ log.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if log.uploaded_at else 'Unknown' }}
                         </td>
                     </tr>
                     {% else %}
@@ -72,5 +221,9 @@
             </table>
         </div>
     </div>
+
+    <!-- Bottom Pagination -->
+    {{ pagination('bottom') }}
+
 </div>
 {% endblock %}

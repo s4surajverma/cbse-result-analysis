@@ -52,9 +52,10 @@ from core.template_generator import (
 )
 from core.teacher_aggregation import aggregate_teacher_data
 from database import Base, engine, get_db, init_db, safe_execute
-from models import SchoolInfo, Student, Teacher, SubjectTeacherMapping, UploadLog, ContactMessage
+from models import SchoolInfo, Student, Teacher, SubjectTeacherMapping, UploadLog, ContactMessage, MaintenanceSettings, MaintenanceAuditLog
 from sqlalchemy import desc
 from datetime import datetime, timedelta
+import time as _time
 
 try:
     from core.parser import parse_cbse_file_content
@@ -68,6 +69,120 @@ except ModuleNotFoundError:
 app = FastAPI(title="KVS CBSE Result Analyser", version="1.4.0")
 
 user_data = {}  # {session_id: {CLASS_X: [...], CLASS_XII: [...], 'meta': {school_name, exam_year}}}
+
+# ---------------------------------------------------------------------------
+# Maintenance Mode — In-Memory Cache
+# ---------------------------------------------------------------------------
+_maint_cache = {"data": None, "ts": 0}
+_MAINT_CACHE_TTL = 10  # seconds
+
+# Mapping of URL path prefixes -> stable page_keys
+_ROUTE_PAGE_KEY_MAP = {
+    "/upload": "upload",
+    "/export": "export",
+    "/contact": "contact_us",
+    "/advanced-analysis": "advanced_analysis",
+    "/analysis/CLASS_X": "class_x",
+    "/analysis/CLASS_XII": "class_xii",
+    "/": "dashboard",
+}
+
+def _get_page_key(path: str) -> str:
+    """Map a URL path to a stable page_key."""
+    for prefix, key in _ROUTE_PAGE_KEY_MAP.items():
+        if prefix == "/":
+            continue  # dashboard is exact match only
+        if path.startswith(prefix):
+            return key
+    if path == "/":
+        return "dashboard"
+    return ""
+
+def _load_maint_settings():
+    """Load maintenance settings with TTL cache."""
+    now = _time.time()
+    if _maint_cache["data"] is not None and (now - _maint_cache["ts"]) < _MAINT_CACHE_TTL:
+        return _maint_cache["data"]
+    db = next(get_db())
+    try:
+        rows = db.query(MaintenanceSettings).all()
+        result = {}
+        ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        for r in rows:
+            is_active = r.is_enabled
+            # Scheduled override: activate only within scheduled window
+            if r.scheduled_start and r.scheduled_end:
+                is_active = r.scheduled_start <= ist_now <= r.scheduled_end
+            elif r.scheduled_start and not r.scheduled_end:
+                is_active = ist_now >= r.scheduled_start
+            result[r.page_key] = {
+                "is_enabled": is_active,
+                "message": r.message or "",
+                "banner_enabled": r.banner_enabled,
+                "banner_message": r.banner_message or "",
+                "scheduled_end": r.scheduled_end,
+            }
+        _maint_cache["data"] = result
+        _maint_cache["ts"] = now
+        return result
+    finally:
+        db.close()
+
+def _invalidate_maint_cache():
+    _maint_cache["data"] = None
+    _maint_cache["ts"] = 0
+
+
+@app.middleware("http")
+async def maintenance_middleware(request: Request, call_next):
+    """Check maintenance status before serving pages. Superuser bypasses."""
+    path = request.url.path
+
+    # Always allow: static files, superuser routes, favicon
+    if path.startswith("/static") or path.startswith("/superuser") or path.startswith("/api/superuser") or path == "/favicon.ico":
+        return await call_next(request)
+
+    # Superuser session bypass
+    if request.session.get("is_superuser"):
+        response = await call_next(request)
+        return response
+
+    try:
+        settings = _load_maint_settings()
+    except Exception:
+        return await call_next(request)
+
+    if not settings:
+        return await call_next(request)
+
+    # Check global maintenance first
+    g = settings.get("global", {})
+    is_global = g.get("is_enabled", False)
+
+    # Check page-specific maintenance
+    page_key = _get_page_key(path)
+    page_setting = settings.get(page_key, {})
+    is_page = page_setting.get("is_enabled", False) if page_key else False
+
+    if is_global or is_page:
+        message = g.get("message") if is_global else page_setting.get("message", "")
+        sched_end = g.get("scheduled_end") if is_global else page_setting.get("scheduled_end")
+
+        # API routes get JSON 503
+        if path.startswith("/api/"):
+            return JSONResponse(
+                {"error": "Service under maintenance", "message": message or "Please try again later."},
+                status_code=503,
+            )
+
+        # HTML maintenance page
+        _tpl = templates.env.get_template("maintenance.html")
+        html = _tpl.render({"message": message, "scheduled_end": sched_end, "request": request})
+        return HTMLResponse(html, status_code=503)
+
+    response = await call_next(request)
+    return response
+
 
 @app.middleware("http")
 async def ensure_session_id(request: Request, call_next):
@@ -103,6 +218,19 @@ _jinja_env.filters['format_number'] = format_number
 _jinja_env.filters['tojson'] = lambda v: json.dumps(v, default=str)
 _jinja_env.globals['user_data'] = user_data
 _jinja_env.globals['get_subject_name'] = get_subject_name
+
+def _get_maint_banner():
+    """Return banner message if enabled, else empty string."""
+    try:
+        settings = _load_maint_settings()
+        g = settings.get("global", {})
+        if g.get("banner_enabled") and g.get("banner_message"):
+            return g["banner_message"]
+    except Exception:
+        pass
+    return ""
+
+_jinja_env.globals['maintenance_banner'] = _get_maint_banner
 templates = Jinja2Templates(env=_jinja_env)
 
 
@@ -1484,11 +1612,50 @@ async def superuser_login_post(
 
 
 @app.get("/superuser", response_class=HTMLResponse)
-async def superuser_dashboard(request: Request, db: Session = Depends(get_db)):
+async def superuser_dashboard(
+    request: Request,
+    db: Session = Depends(get_db),
+    page: int = 1,
+    per_page: int = 25,
+    unique: bool = False,
+):
     if not request.session.get("is_superuser"):
         return RedirectResponse(url="/superuser/login", status_code=303)
-    logs = safe_execute(db, lambda: db.query(UploadLog).order_by(desc(UploadLog.uploaded_at)).all())
-    return templates.TemplateResponse(request, "superuser.html", {"logs": logs})
+
+    all_logs = safe_execute(db, lambda: db.query(UploadLog).order_by(desc(UploadLog.uploaded_at)).all()) or []
+
+    if unique:
+        # Keep only the latest entry per (school_name, exam_year, class_level) combination
+        seen = {}
+        for log in all_logs:
+            key = (log.school_name, log.exam_year, log.class_level)
+            if key not in seen:
+                seen[key] = log
+        all_logs = list(seen.values())
+        # Re-sort after dedup (order was preserved from DB query, so already newest-first)
+        all_logs.sort(key=lambda l: l.uploaded_at or 0, reverse=True)
+
+    total_records = len(all_logs)
+
+    if per_page == 0:
+        # Show all records
+        logs = all_logs
+        total_pages = 1
+        page = 1
+    else:
+        total_pages = max(1, (total_records + per_page - 1) // per_page)
+        page = max(1, min(page, total_pages))
+        offset = (page - 1) * per_page
+        logs = all_logs[offset: offset + per_page]
+
+    return templates.TemplateResponse(request, "superuser.html", {
+        "logs": logs,
+        "page": page,
+        "per_page": per_page,
+        "total_pages": total_pages,
+        "total_records": total_records,
+        "unique": unique,
+    })
 
 @app.get("/superuser/contact_submissions", response_class=HTMLResponse)
 async def superuser_contact_submissions(request: Request, db: Session = Depends(get_db)):
@@ -1497,7 +1664,90 @@ async def superuser_contact_submissions(request: Request, db: Session = Depends(
     messages = safe_execute(db, lambda: db.query(ContactMessage).order_by(desc(ContactMessage.submitted_at)).all())
     return templates.TemplateResponse(request, "superuser_contacts.html", {"messages": messages})
 
+@app.get("/superuser/maintenance", response_class=HTMLResponse)
+async def superuser_maintenance(request: Request):
+    if not request.session.get("is_superuser"):
+        return RedirectResponse(url="/superuser/login", status_code=303)
+    return templates.TemplateResponse(request, "superuser_maintenance.html", {})
+
 @app.get("/superuser/logout")
 async def superuser_logout(request: Request):
     request.session.pop("is_superuser", None)
     return RedirectResponse(url="/superuser/login", status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Maintenance Mode API (Super Admin only)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/superuser/maintenance")
+async def get_maintenance_settings(request: Request, db: Session = Depends(get_db)):
+    if not request.session.get("is_superuser"):
+        return JSONResponse({"error": "Unauthorized"}, status_code=403)
+    rows = safe_execute(db, lambda: db.query(MaintenanceSettings).all()) or []
+    settings = []
+    for r in rows:
+        settings.append({
+            "page_key": r.page_key,
+            "is_enabled": r.is_enabled,
+            "message": r.message or "",
+            "banner_enabled": r.banner_enabled,
+            "banner_message": r.banner_message or "",
+            "scheduled_start": r.scheduled_start.isoformat() if r.scheduled_start else None,
+            "scheduled_end": r.scheduled_end.isoformat() if r.scheduled_end else None,
+            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            "updated_by": r.updated_by or "",
+        })
+    audit = safe_execute(db, lambda: db.query(MaintenanceAuditLog).order_by(desc(MaintenanceAuditLog.timestamp)).limit(25).all()) or []
+    audit_list = [{
+        "page_key": a.page_key,
+        "action": a.action,
+        "changed_by": a.changed_by or "Super Admin",
+        "timestamp": a.timestamp.strftime("%Y-%m-%d %H:%M:%S") if a.timestamp else "",
+    } for a in audit]
+    return JSONResponse({"settings": settings, "audit_logs": audit_list})
+
+
+@app.post("/api/superuser/maintenance")
+async def update_maintenance_settings(request: Request, db: Session = Depends(get_db)):
+    if not request.session.get("is_superuser"):
+        return JSONResponse({"error": "Unauthorized"}, status_code=403)
+    body = await request.json()
+    items = body.get("settings", [])
+    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    for item in items:
+        pk = item.get("page_key")
+        if not pk:
+            continue
+        row = db.query(MaintenanceSettings).filter(MaintenanceSettings.page_key == pk).first()
+        was_enabled = row.is_enabled if row else False
+        if not row:
+            row = MaintenanceSettings(page_key=pk)
+            db.add(row)
+        row.is_enabled = bool(item.get("is_enabled", False))
+        row.message = item.get("message", "") or ""
+        row.banner_enabled = bool(item.get("banner_enabled", False))
+        row.banner_message = item.get("banner_message", "") or ""
+        sched_start = item.get("scheduled_start")
+        sched_end = item.get("scheduled_end")
+        row.scheduled_start = datetime.fromisoformat(sched_start) if sched_start else None
+        row.scheduled_end = datetime.fromisoformat(sched_end) if sched_end else None
+        row.updated_at = ist_now
+        row.updated_by = "Super Admin"
+        # Audit log
+        new_state = "ENABLED" if row.is_enabled else "DISABLED"
+        if was_enabled != row.is_enabled:
+            audit = MaintenanceAuditLog(
+                page_key=pk,
+                action=f"Maintenance {new_state}",
+                changed_by="Super Admin",
+                timestamp=ist_now,
+            )
+            db.add(audit)
+    try:
+        db.commit()
+        _invalidate_maint_cache()
+        return JSONResponse({"success": True})
+    except Exception as e:
+        db.rollback()
+        return JSONResponse({"error": str(e)}, status_code=500)

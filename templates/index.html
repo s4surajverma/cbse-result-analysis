@@ -383,6 +383,55 @@
         border: 1px solid rgba(16, 185, 129, 0.2);
         letter-spacing: 0.01em;
     }
+
+    /* Support Banner */
+    .support-banner {
+        display: flex;
+        align-items: flex-start;
+        gap: 1.25rem;
+        background: rgba(6, 182, 212, 0.06);
+        border: 1px solid rgba(6, 182, 212, 0.25);
+        border-left: 4px solid var(--accent);
+        border-radius: 14px;
+        padding: 1.1rem 1.5rem;
+        margin-bottom: 2.5rem;
+        backdrop-filter: blur(8px);
+        box-shadow: 0 2px 12px rgba(6, 182, 212, 0.08);
+    }
+
+    .support-banner .support-icon {
+        flex-shrink: 0;
+        width: 42px;
+        height: 42px;
+        background: rgba(6, 182, 212, 0.12);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.3rem;
+        color: var(--accent);
+    }
+
+    .support-banner .support-body {
+        flex: 1;
+    }
+
+    .support-banner .support-title {
+        font-weight: 700;
+        font-size: 0.95rem;
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 0.3rem;
+    }
+
+    .support-banner .support-text {
+        font-size: 0.82rem;
+        color: var(--text-secondary);
+        line-height: 1.55;
+        margin: 0;
+    }
 </style>
 {% endblock %}
 
@@ -407,6 +456,25 @@
         </div>
     </div>
     {% endif %}
+</div>
+
+<!-- ── Support Banner ── -->
+<div class="support-banner fade-in-up" style="animation-delay: 0.05s;">
+    <div class="support-icon">
+        <i class="bi bi-envelope-paper-fill"></i>
+    </div>
+    <div class="support-body">
+        <div class="support-title">
+            <i class="bi bi-chat-left-dots-fill" style="font-size:0.85rem"></i>
+            We're Here to Help!
+        </div>
+        <p class="support-text">
+            Drop us an email anytime for suggestions, bugs, or general queries.<br>
+            <strong>Suraj Kr Verma, JSA, KV Aurangabad (Patna Region)</strong> &mdash; <a
+                href="mailto:surajvermakvs@gmail.com" class="fw-bold text-decoration-none"
+                style="color: var(--accent);">surajvermakvs@gmail.com</a>
+        </p>
+    </div>
 </div>
 
 <!-- ── Data Privacy & Trust Banner ── -->

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, UniqueConstraint, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from database import Base
@@ -92,3 +92,26 @@ class ContactMessage(Base):
     phone = Column(String(50), nullable=True)
     message = Column(Text, nullable=False)
     submitted_at = Column(DateTime, default=get_ist_time)
+
+class MaintenanceSettings(Base):
+    __tablename__ = "maintenance_settings"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    page_key = Column(String(100), unique=True, nullable=False)
+    is_enabled = Column(Boolean, default=False)
+    message = Column(Text, nullable=True)
+    banner_enabled = Column(Boolean, default=False)
+    banner_message = Column(Text, nullable=True)
+    scheduled_start = Column(DateTime, nullable=True)
+    scheduled_end = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=get_ist_time, onupdate=get_ist_time)
+    updated_by = Column(String(100), default="Super Admin")
+
+class MaintenanceAuditLog(Base):
+    __tablename__ = "maintenance_audit_log"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    page_key = Column(String(100), nullable=False)
+    action = Column(String(255), nullable=False)
+    changed_by = Column(String(100), default="Super Admin")
+    timestamp = Column(DateTime, default=get_ist_time)
