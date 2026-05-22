@@ -151,7 +151,7 @@
                                 <th rowspan="2" style="vertical-align:middle;color:var(--primary-light)">Avg%</th>
                                 <th colspan="6" class="text-center"
                                     style="border-bottom:1px solid rgba(255,255,255,0.15)">Marks % Between</th>
-                                {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+                                {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
                                 <th colspan="{{ grade_keys|length }}" class="text-center"
                                     style="border-bottom:1px solid rgba(255,255,255,0.15)">Grades</th>
                             </tr>
@@ -188,7 +188,7 @@
                                 </td>
                                 <td>{{ s.pass_percentage|format_number }}%</td>
                                 <td>{{ s.pi|format_number }}</td>
-                                <td style="color:var(--primary-light)">{{ s.avg_marks|format_number }}%</td>
+                                <td style="color:var(--primary-light)">{{ s.avg_marks|default(0)|format_number }}%</td>
                                 <td class="text-center">{{ s.buckets.get('90-100', 0) }}</td>
                                 <td class="text-center">{{ s.buckets.get('75-89.9', 0) }}</td>
                                 <td class="text-center">{{ s.buckets.get('60-74.9', 0) }}</td>
@@ -229,7 +229,7 @@
                                 <th>P.I.</th>
                                 <th>MAX MARKS</th>
                                 <th>MIN MARKS</th>
-                                <th>AVG MARKS</th>
+                                <th>AVG %</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -254,7 +254,7 @@
                                 <td>{{ s.pi|format_number }}</td>
                                 <td>{{ s.max_marks }}</td>
                                 <td>{{ s.min_marks }}</td>
-                                <td>{{ s.avg_marks|format_number }}</td>
+                                <td>{{ s.avg_marks|default(0)|format_number }}%</td>
                             </tr>
                             {% endfor %}
                         </tbody>

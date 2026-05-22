@@ -1321,6 +1321,8 @@ footer p {
 .subj-grade-c1 { background: rgba(245, 158, 11, 0.12); color: var(--warning); }
 .subj-grade-c2 { background: rgba(245, 158, 11, 0.08); color: var(--warning); }
 .subj-grade-d  { background: rgba(249, 115, 22, 0.12); color: #f97316; }
+.subj-grade-d1 { background: rgba(249, 115, 22, 0.12); color: #f97316; }
+.subj-grade-d2 { background: rgba(249, 115, 22, 0.08); color: #f97316; }
 .subj-grade-e  { background: rgba(239, 68, 68, 0.12); color: var(--danger); }
 
 .modal-subject-item .subj-marks {
@@ -1357,6 +1359,8 @@ footer p {
 .subj-bar-fill.bar-c1 { background: linear-gradient(90deg, #d97706, #f59e0b); }
 .subj-bar-fill.bar-c2 { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 .subj-bar-fill.bar-d  { background: linear-gradient(90deg, #ea580c, #f97316); }
+.subj-bar-fill.bar-d1 { background: linear-gradient(90deg, #ea580c, #f97316); }
+.subj-bar-fill.bar-d2 { background: linear-gradient(90deg, #f97316, #fdba74); }
 .subj-bar-fill.bar-e  { background: linear-gradient(90deg, #dc2626, #ef4444); }
 
 /* ── Compact table row hover accent ───────────────────────────── */

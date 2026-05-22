@@ -34,7 +34,7 @@ from core.aggregation import (
     aggregate_shift_data,
     aggregate_stream_wise,
     aggregate_subject_wise,
-    get_90_plus_students,
+    get_90plus_main_students, get_90plus_best5_students,
     get_a1_best5_students,
     get_a1_main_students,
     get_all_a1_students,
@@ -66,7 +66,7 @@ except ModuleNotFoundError:
 # App Setup
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="KVS CBSE Result Analyser", version="1.4.0")
+app = FastAPI(title="KVS CBSE Result Analyser", version="1.4.1")
 
 user_data = {}  # {session_id: {CLASS_X: [...], CLASS_XII: [...], 'meta': {school_name, exam_year}}}
 
@@ -381,7 +381,7 @@ async def analysis_page(request: Request, class_level: str, db: Session = Depend
         actual_school_name = meta.get('school_name', school_name)
         kv_agg = aggregate_kv_data(calculated, actual_school_name)
         section_agg = aggregate_section_data(calculated)
-        toppers = get_overall_toppers(calculated, limit=10)
+        toppers_dict = get_overall_toppers(calculated, limit=10)
         stream_agg = aggregate_stream_wise(calculated) if class_level == "CLASS_XII" else {}
         
         context = {
@@ -394,7 +394,8 @@ async def analysis_page(request: Request, class_level: str, db: Session = Depend
             "calc_mode": calc_mode,
             "extra_subs": extra_subs,
             "sections": section_agg,
-            "toppers": toppers,
+            "toppers_main5": toppers_dict.get('main_5', []),
+            "toppers_best5": toppers_dict.get('best_5', []),
             "total_students": len(calculated),
             "streams": stream_agg,
             "school_name": actual_school_name,
@@ -467,7 +468,7 @@ async def subject_students_api(request: Request, class_level: str, subject_code:
                     "marks": sub.get("marks", ""),
                     "grade": sub.get("grade", ""),
                     "status": sub_status,
-                    "section": student.get("section", ""),
+                    "section": student.get("section") or "A",
                 })
                 break
                 
@@ -499,7 +500,7 @@ async def subject_failed_students_api(request: Request, class_level: str, subjec
                         "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
                         "marks": sub.get("marks", ""),
                         "grade": sub.get("grade", ""),
-                        "section": student.get("section", ""),
+                        "section": student.get("section") or "A",
                         "overall_status": student.get("result_status", ""),
                     })
                 break
@@ -528,7 +529,7 @@ async def subject_absent_students_api(request: Request, class_level: str, subjec
                         "roll_no": student.get("roll_no"),
                         "name": student.get("name"),
                         "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
-                        "section": student.get("section", ""),
+                        "section": student.get("section") or "A",
                         "overall_status": student.get("result_status", ""),
                     })
                 break
@@ -657,14 +658,16 @@ async def ninety_plus_page(request: Request, class_level: str, db: Session = Dep
     if class_level not in ("CLASS_X", "CLASS_XII"):
         raise HTTPException(404)
     calculated = _get_calculated(request, db, class_level)
-    students_90 = get_90_plus_students(calculated) if calculated else []
+    main_90 = get_90plus_main_students(calculated, class_level) if calculated else []
+    best5_90 = get_90plus_best5_students(calculated, class_level) if calculated else []
     return templates.TemplateResponse(
         request,
         "ninety_plus.html",
         {
             "class_level": class_level,
             "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
-            "students": students_90,
+            "main_90": main_90,
+            "best5_90": best5_90,
             "no_data": not calculated,
         },
     )
@@ -849,14 +852,15 @@ async def analysis_api(request: Request, class_level: str, db: Session = Depends
     school_name = school.kv_name if school else "Unknown KV"
     kv_agg = aggregate_kv_data(calculated, school_name)
     section_agg = aggregate_section_data(calculated)
-    toppers = get_overall_toppers(calculated, limit=10)
+    toppers_dict = get_overall_toppers(calculated, limit=10)
     return JSONResponse(
         {
             "summary": kv_agg["school_summary"],
             "grade_distribution": kv_agg["grade_distribution"],
             "gender_breakdown": kv_agg["gender_breakdown"],
             "sections": section_agg,
-            "toppers": toppers,
+            "toppers_main5": toppers_dict.get('main_5', []),
+            "toppers_best5": toppers_dict.get('best_5', []),
         }
     )
 
@@ -898,6 +902,19 @@ def _get_export_data(request: Request, db: Session, class_level: str):
         c_tmp = _get_calculated(request, db, class_level, m_code)
         kv_sum = aggregate_kv_data(c_tmp, school_name)
         
+        # Calculate ranks for this specific mode based on total_marks
+        c_tmp.sort(key=lambda x: x.get('total_marks', 0), reverse=True)
+        current_rank = 1
+        previous_marks = -1
+        rank_step = 1
+        for s in c_tmp:
+            marks = s.get('total_marks', 0)
+            if marks != previous_marks:
+                current_rank = rank_step
+                previous_marks = marks
+            s['rank_for_mode'] = current_rank
+            rank_step += 1
+        
         # Inject metrics into base calc dynamically
         for base_stu in calc:
              matching = next((s for s in c_tmp if s['roll_no'] == base_stu['roll_no']), None)
@@ -906,7 +923,7 @@ def _get_export_data(request: Request, db: Session, class_level: str):
                  base_stu['export_modes'][m_label] = {
                      'total': matching.get('total_marks', 0),
                      'pct': matching.get('percentage', 0),
-                     'pi': matching.get('pi_value', 0)
+                     'rank': matching.get('rank_for_mode', '')
                  }
         
         # We inject the mode label so the Excel builder knows how to group it.
@@ -921,9 +938,12 @@ def _get_export_data(request: Request, db: Session, class_level: str):
     subject_summary = aggregate_subject_wise(calc, class_level)
     stream_summary = aggregate_stream_wise(calc) if class_level == "CLASS_XII" else {}
     toppers_summary = get_overall_toppers(calc)
+    toppers_data_main5 = toppers_summary.get('main_5', [])
+    toppers_data_best5 = toppers_summary.get('best_5', [])
 
     subject_toppers = get_subject_toppers(calc, class_level, {}, {})
-    students_90 = get_90_plus_students(calc)
+    students_90_main = get_90plus_main_students(calc, class_level)
+    students_90_best5 = get_90plus_best5_students(calc, class_level)
     students_a1 = get_all_a1_students(calc, class_level)
     students_a1_main = get_a1_main_students(calc, class_level)
     students_a1_best5 = get_a1_best5_students(calc, class_level)
@@ -946,9 +966,11 @@ def _get_export_data(request: Request, db: Session, class_level: str):
         "kv_summary_rows": kv_summary_rows,
         "subject_summary": {class_level: subject_summary},
         "stream_summary": stream_summary,
-        "toppers_summary": toppers_summary,
+        "toppers_data_main5": toppers_data_main5,
+        "toppers_data_best5": toppers_data_best5,
         "subject_toppers": subject_toppers,
-        "students_90": students_90,
+        "students_90_main": students_90_main,
+        "students_90_best5": students_90_best5,
         "students_a1": students_a1,
         "students_a1_main": students_a1_main,
         "students_a1_best5": students_a1_best5,
@@ -982,9 +1004,11 @@ async def export_class_results(request: Request, class_level: str, db: Session =
         output_path=tmp.name,
         main_class=data["main_class"],
         stream_data=data["stream_summary"],
-        toppers_data=data["toppers_summary"],
+        toppers_data_main5=data.get("toppers_data_main5"),
+        toppers_data_best5=data.get("toppers_data_best5"),
         sub_toppers_data=data["subject_toppers"],
-        students_90=data["students_90"],
+        students_90_main=data.get("students_90_main"),
+        students_90_best5=data.get("students_90_best5"),
         students_a1=data["students_a1"],
         students_a1_main=data["students_a1_main"],
         students_a1_best5=data["students_a1_best5"],
@@ -1420,14 +1444,14 @@ def _get_teacher_subject_students(request, db, class_level, teacher_id, subject_
     mapping_dict = {}
     for m in session_mappings:
         if m.get("class_level") == class_level:
-            key = (m.get("section", ""), m.get("shift", 1), m.get("subject_code", ""))
+            key = (m.get("section") or "A", m.get("shift") or 1, m.get("subject_code", ""))
             mapping_dict[key] = m.get("teacher_id")
     
     results = []
     for student in calculated:
         section = str(student.get("section", "A")).strip().upper()
         try:
-            shift = int(student.get("shift", 1))
+            shift = int(student.get("shift") or 1)
         except (ValueError, TypeError):
             shift = 1
         
@@ -1454,7 +1478,7 @@ def _get_teacher_subject_students(request, db, class_level, teacher_id, subject_
                     "roll_no": student.get("roll_no"),
                     "name": student.get("name"),
                     "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
-                    "section": student.get("section", ""),
+                    "section": student.get("section") or "A",
                     "marks": sub.get("marks", ""),
                     "grade": sub.get("grade", ""),
                     "overall_status": student.get("result_status", ""),
@@ -1487,7 +1511,7 @@ def _get_teacher_section_students(request, db, class_level, teacher_id, section,
     mapping_dict = {}
     for m in session_mappings:
         if m.get("class_level") == class_level:
-            key = (m.get("section", ""), m.get("shift", 1), m.get("subject_code", ""))
+            key = (m.get("section") or "A", m.get("shift") or 1, m.get("subject_code", ""))
             mapping_dict[key] = m.get("teacher_id")
     
     results = []
@@ -1497,7 +1521,7 @@ def _get_teacher_section_students(request, db, class_level, teacher_id, section,
             continue
             
         try:
-            shift = int(student.get("shift", 1))
+            shift = int(student.get("shift") or 1)
         except (ValueError, TypeError):
             shift = 1
             
@@ -1524,7 +1548,7 @@ def _get_teacher_section_students(request, db, class_level, teacher_id, section,
                 "roll_no": student.get("roll_no"),
                 "name": student.get("name"),
                 "category": "Boys" if str(student.get("gender", "")).upper() in ("M", "BOY", "MALE") else "Girls",
-                "section": student.get("section", ""),
+                "section": student.get("section") or "A",
                 "marks": sub.get("marks", ""),
                 "grade": sub.get("grade", ""),
                 "overall_status": student.get("result_status", ""),

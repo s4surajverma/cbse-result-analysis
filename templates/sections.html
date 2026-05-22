@@ -166,7 +166,7 @@
      TAB 1 — SUMMARY  (original content, untouched)
 ══════════════════════════════════════════════════════════════════ -->
 <div id="paneSum">
-{% set grade_keys_outer = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+{% set grade_keys_outer = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
 {% for shift_num, sections in section_by_shift.items() | sort %}
 <div class="glass-card-static mb-4 fade-in-up">
     <h5 class="mb-3" style="font-weight:700;color:var(--primary-light)">
@@ -199,7 +199,7 @@
                         <th rowspan="2" class="align-middle">P.I.</th>
                         <th rowspan="2" class="align-middle text-center">Avg. %</th>
                         <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students Marks % Between</th>
-                        {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+                        {% set grade_keys = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
                         <th colspan="{{ grade_keys|length }}" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Grades</th>
                     </tr>
                     <tr>
@@ -266,7 +266,7 @@
 </div>
 {% else %}
 
-{% set grade_keys_sub = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] if format_version == '2025' else ['A1','A2','B1','B2','C1','C2','D','E'] %}
+{% set grade_keys_sub = ['A1','A2','B1','B2','C1','C2','D1','D2','E'] %}
 
 {# Collect all shift numbers that appear across ALL subjects, sorted #}
 {% set all_shifts = [] %}
@@ -318,7 +318,7 @@
                         <th>Pass</th>
                         <th>Fail</th>
                         <th style="min-width:64px;">Pass%</th>
-                        <th style="min-width:64px;">Avg Mrk</th>
+                        <th style="min-width:64px;">Avg %</th>
                         <th>Max</th>
                         <th>Min</th>
                         <th>90+</th>
@@ -351,7 +351,7 @@
                                 {{ s.pass_percentage|format_number }}%
                             </span>
                         </td>
-                        <td style="color:var(--primary-light);font-weight:600;">{{ s.avg_marks|format_number }}</td>
+                        <td style="color:var(--primary-light);font-weight:600;">{{ s.avg_marks|default(0)|format_number }}%</td>
                         <td>{{ s.max_marks }}</td>
                         <td>{{ s.min_marks }}</td>
                         <td>{{ s.buckets['90-100'] }}</td>

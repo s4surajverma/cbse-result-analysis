@@ -7,7 +7,7 @@ The Excel import is used ONLY for mapping section/shift/gender onto students.
 """
 from core.subject_master import get_subject_name
 
-WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D": 2, "D1": 2, "D2": 1, "E": 0}  # D=2026-format, D1/D2=2025-format
+WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D": 2, "D1": 2, "D2": 1, "E": 0}  # D=legacy, D1/D2=standard (both 2025 CBSE-issued & 2026 KVS-clarification derived)
 FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F"}
 
 # Status / grade values that indicate an absent student (from CBSE gazette)
@@ -157,7 +157,7 @@ def aggregate_teacher_data(students_data, class_level, session_mappings, session
     mapping_dict = {}
     for m in session_mappings:
         if m.get("class_level") == class_level:
-            key = (m.get("section", ""), m.get("shift", 1), m.get("subject_code", ""))
+            key = (m.get("section", ""), m.get("shift") or 1, m.get("subject_code", ""))
             mapping_dict[key] = m.get("teacher_id")
 
     if not mapping_dict:
@@ -193,7 +193,7 @@ def aggregate_teacher_data(students_data, class_level, session_mappings, session
     for student in students_data:
         section = str(student.get("section", "A")).strip().upper()
         try:
-            shift = int(student.get("shift", 1))
+            shift = int(student.get("shift") or 1)
         except (ValueError, TypeError):
             shift = 1
         gender        = student.get("gender", "M")

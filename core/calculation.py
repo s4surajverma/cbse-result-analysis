@@ -7,8 +7,8 @@ GRADE_POINTS = {
     'A1': 8, 'A2': 7,
     'B1': 6, 'B2': 5,
     'C1': 4, 'C2': 3,
-    'D': 2,             # 2026 format: D grade (33-40 marks)
-    'D1': 2, 'D2': 1,  # 2025 format: kept for backward compatibility
+    'D': 2,             # Legacy single-D grade (kept for backward compatibility)
+    'D1': 2, 'D2': 1,  # D1/D2: used in both 2025 (CBSE-issued) and 2026 (derived per KVS clarification)
     'E': 0, 'E1': 0, 'E2': 0,
     'AB': 0, 'ABST': 0,
     'FAIL': 0
@@ -69,8 +69,8 @@ def calculate_student_pi(student, class_level="CLASS_X", calc_mode="main_5"):
     def _loc_get_points(grade):
         g_map = {
             'A1': 8, 'A2': 7, 'B1': 6, 'B2': 5, 'C1': 4, 'C2': 3,
-            'D': 2,            # 2026-format derived grade
-            'D1': 2, 'D2': 1, # 2025-format CBSE-issued grades
+            'D': 2,            # Legacy single-D (backward compat)
+            'D1': 2, 'D2': 1, # Standard: both CBSE-issued and KVS-clarification derived
             'E': 0, 'AB': 0, 'ABST': 0
         }
         return g_map.get(str(grade).strip().upper(), 0)

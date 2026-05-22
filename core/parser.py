@@ -6,16 +6,23 @@ Supports both formats where grades are supplied (marks + grades) and where grade
 import re
 
 
-# ── CBSE Standard Marks-to-Grade Conversion Table ──────────────────────
-# Official CBSE grading scale (for marks-only gazette files)
-# Reference: School-issued grading scale as per CBSE circular
+# ── Marks-to-Grade Conversion Table (KVS Clarification) ────────────────
+# Reference: KVS HQ Clarification Letter
+#   F.No. 11311/2024-25/KVSHQs/Acad dated 18.05.2026
+# "CBSE has not declared Grades for the Class X First Board Examination
+#  till date. Therefore, the P.I. reflected in the Board Result of
+#  Class X 2025-26 has been calculated on the basis of the table below."
 # Grades: A1 (91-100), A2 (81-90), B1 (71-80), B2 (61-70),
-#         C1 (51-60), C2 (41-50), D (33-40), E (<33, Failed)
+#         C1 (51-60), C2 (41-50), D1 (37-40), D2 (33-36), E (<33)
 def marks_to_grade(marks):
     """
-    Convert numeric marks to CBSE grade using the official conversion table.
-    Used ONLY for files where grades are not present in the gazette.
-    Files with grades supplied by CBSE do NOT use this function.
+    Convert numeric marks to grade using the table specified in the
+    KVS HQ clarification letter (F.No. 11311/2024-25/KVSHQs/Acad,
+    dated 18.05.2026).
+
+    Used ONLY for files where grades are not present in the gazette
+    (2026-format marks-only files). Files with grades supplied by CBSE
+    do NOT use this function.
     """
     try:
         m = int(marks)
@@ -33,8 +40,10 @@ def marks_to_grade(marks):
         return "C1"
     elif m >= 41:
         return "C2"
+    elif m >= 37:
+        return "D1"   # 37-40: D1 grade (Below Average)
     elif m >= 33:
-        return "D"    # 33-40: D grade (passing)
+        return "D2"   # 33-36: D2 grade (Needs Improvement)
     else:
         return "E"    # 0-32: E grade (Failed in this subject)
 

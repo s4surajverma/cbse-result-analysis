@@ -5,7 +5,7 @@ Provides KV, section, subject, shift, stream, failure, and topper analysis.
 from core.subject_master import get_subject_name, detect_class_level
 
 # ── Grade weights ────────────────────────────────────────────────────────
-WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D": 2, "D1": 2, "D2": 1, "E": 0}  # D=2026-format, D1/D2=2025-format
+WEIGHTS = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D": 2, "D1": 2, "D2": 1, "E": 0}  # D=legacy, D1/D2=standard (both 2025 CBSE-issued & 2026 KVS-clarification derived)
 FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F", "AB", "ABSENT"}
 
 
@@ -291,10 +291,10 @@ def aggregate_section_by_shift(students):
     result = {}
     for s in students:
         try:
-            shift = int(s.get('shift', 1) or 1)
+            shift = int(s.get('shift') or 1 or 1)
         except (ValueError, TypeError):
             shift = 1
-        sec = str(s.get('section', 'Unknown') or 'Unknown').strip().upper()
+        sec = str(s.get('section') or 'A').strip().upper()
         gender = str(s.get('gender', 'M') or 'M').upper()
 
         if shift not in result:
@@ -333,7 +333,7 @@ def aggregate_section_data(students):
         return {}
     sections = {}
     for s in students:
-        sec = s.get('section', 'Unknown') or 'Unknown'
+        sec = s.get('section') or 'A'
         gender = s.get('gender', 'Unknown').upper()
         if sec not in sections:
             sections[sec] = {'Boys': _init_stats(), 'Girls': _init_stats(), 'Total': _init_stats()}
@@ -556,11 +556,11 @@ def aggregate_subject_by_shift_section(students_data, class_level=None):
     for student in students_data:
         # ── Resolve shift (int, default 1)
         try:
-            shift = int(student.get('shift', 1) or 1)
+            shift = int(student.get('shift') or 1 or 1)
         except (ValueError, TypeError):
             shift = 1
 
-        section = str(student.get('section', 'Unknown') or 'Unknown').strip().upper()
+        section = str(student.get('section') or 'A').strip().upper()
         student_status = str(student.get('result_status', '')).strip().upper()
 
         subjects = student.get('subjects', [])
@@ -677,7 +677,7 @@ def aggregate_shift_data(students):
         return {}
     shifts = {}
     for s in students:
-        shift = s.get('shift', 1)
+        shift = s.get('shift') or 1
         try:
             shift = int(shift)
         except (ValueError, TypeError):
@@ -811,7 +811,7 @@ def get_failure_analysis(students, class_level="CLASS_X"):
             results.append({
                 "roll_no": student.get('roll_no'),
                 "name": student.get('name'),
-                "section": student.get('section', ''),
+                "section": student.get('section') or 'A',
                 "gender": student.get('gender', ''),
                 "result_status": status,
                 "status_category": status_category,
@@ -848,7 +848,7 @@ def get_subject_failures(students, class_level="CLASS_X"):
                 subject_failures[code]["students"].append({
                     "roll_no": student.get('roll_no'),
                     "name": student.get('name'),
-                    "section": student.get('section', ''),
+                    "section": student.get('section') or 'A',
                     "gender": student.get('gender', ''),
                     "result_status": student.get('result_status', ''),
                     "marks": marks_val,
@@ -858,40 +858,66 @@ def get_subject_failures(students, class_level="CLASS_X"):
     return dict(sorted(subject_failures.items(), key=lambda x: x[1]["name"]))
 
 # ═════════════════════════════════════════════════════════════════════════
-# 7. TOPPERS — Overall
+# 7. TOPPERS — Overall (Main 5 & Best 5)
 # ═════════════════════════════════════════════════════════════════════════
 
 def get_overall_toppers(students, limit=10):
-    enriched = []
+    """
+    Returns a dict with two lists:
+      main_5  — Top students ranked by their total_marks (main 5 subjects score).
+      best_5  — Top students ranked by sum of their highest 5 subject marks.
+    Each entry includes a 'rank' field (1-based).
+    """
+
+    def _parse_marks(sub):
+        m = sub.get('marks')
+        if isinstance(m, (int, float)):
+            return m
+        if isinstance(m, str) and m.isdigit():
+            return int(m)
+        return 0
+
+    # ── Main 5: use student's total_marks field (sum of main 5 subjects) ──
+    main_enriched = []
     for s in students:
-        subs = s.get('subjects', [])
-        marks_list = []
-        for sub in subs:
-            m = sub.get('marks')
-            if isinstance(m, (int, float)):
-                marks_list.append(m)
-            elif isinstance(m, str) and m.isdigit():
-                marks_list.append(int(m))
-        marks_list.sort(reverse=True)
-        total = sum(marks_list[:5])
-        s['_sort_score'] = total
-        s['_sort_pi'] = s.get('pi_value', 0)
-        enriched.append(s)
-    enriched.sort(key=lambda x: (x['_sort_score'], x['_sort_pi']), reverse=True)
-    results = []
-    for s in enriched[:limit]:
-        tm = s.get('_sort_score', 0)
+        tm = s.get('total_marks', 0) or 0
+        main_enriched.append((tm, s))
+    main_enriched.sort(key=lambda x: x[0], reverse=True)
+
+    main_5_results = []
+    for rank, (tm, s) in enumerate(main_enriched[:limit], 1):
         pct = (tm / 500) * 100 if tm else 0.0
-        results.append({
-            "roll_no": s.get('roll_no'), "name": s.get('name'),
-            "section": s.get('section', ''), "total_marks": tm,
-            "pi_value": s.get('pi_value', 0), "gender": s.get('gender', ''),
-            "percentage": pct,
+        main_5_results.append({
+            "rank": rank, "roll_no": s.get('roll_no'), "name": s.get('name'),
+            "section": s.get('section') or 'A', "total_marks": tm,
+            "gender": s.get('gender', ''), "percentage": pct,
             "subjects": s.get('subjects', []),
             "result_status": s.get('result_status', ''),
             "stream": s.get('stream', ''),
         })
-    return results
+
+    # ── Best 5: sum of highest 5 marks across all subjects ──
+    best_enriched = []
+    for s in students:
+        subs = s.get('subjects', [])
+        marks_list = sorted([_parse_marks(sub) for sub in subs], reverse=True)
+        best_total = sum(marks_list[:5])
+        best_enriched.append((best_total, s))
+    best_enriched.sort(key=lambda x: x[0], reverse=True)
+
+    best_5_results = []
+    for rank, (bt, s) in enumerate(best_enriched[:limit], 1):
+        pct = (bt / 500) * 100 if bt else 0.0
+        best_5_results.append({
+            "rank": rank, "roll_no": s.get('roll_no'), "name": s.get('name'),
+            "section": s.get('section') or 'A', "total_marks": bt,
+            "gender": s.get('gender', ''), "percentage": pct,
+            "subjects": s.get('subjects', []),
+            "result_status": s.get('result_status', ''),
+            "stream": s.get('stream', ''),
+        })
+
+    return {"main_5": main_5_results, "best_5": best_5_results}
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -903,7 +929,7 @@ def get_subject_toppers(students, class_level, teacher_map=None, teacher_names=N
     subject_buckets = defaultdict(list)
     for s in students:
         sec = s.get('section', 'A')
-        shift = s.get('shift', 1)
+        shift = s.get('shift') or 1
         for sub in s.get('subjects', []):
             code = str(sub.get('subject_code'))
             m = sub.get('marks')
@@ -934,6 +960,7 @@ def get_subject_toppers(students, class_level, teacher_map=None, teacher_names=N
                     t_name = teacher_map[key].get("teacher_name", "")
             final_list.append({
                 "subject_code": code, "subject_name": sub_name,
+                "roll_no": t['roll_no'],
                 "student_name": t['student_name'], "marks": t['marks'], "section": t['section'],
                 "teacher_name": t_name
             })
@@ -945,20 +972,84 @@ def get_subject_toppers(students, class_level, teacher_map=None, teacher_names=N
 # 9. TOPPERS — 90%+ Students
 # ═════════════════════════════════════════════════════════════════════════
 
-def get_90_plus_students(students):
+def get_90plus_main_students(students, class_level):
     targets = []
     for s in students:
-        total = s.get('total_marks', 0)
-        if not total:
+        pi_subs = s.get('pi_subjects', [])
+        if not pi_subs:
             continue
-        pct = s.get('percentage', (total / 500) * 100)
-        if pct >= 90:
+        
+        # Check if marks >= 90 in all main subjects
+        # Marks must be numeric
+        sum_main = 0
+        for sub in pi_subs:
+            m = sub.get('marks', 0)
+            if isinstance(m, str) and m.isdigit():
+                m = int(m)
+            elif not isinstance(m, (int, float)):
+                m = 0
+            sum_main += m
+                
+        if sum_main >= 450:
+            pct = (sum_main / 500) * 100
+            
+            student_subjects = []
+            for sub in pi_subs:
+                m = sub.get('marks', 0)
+                if isinstance(m, str) and m.isdigit():
+                    m = int(m)
+                elif not isinstance(m, (int, float)):
+                    m = 0
+                student_subjects.append({
+                    "code": sub.get('subject_code'),
+                    "name": get_subject_name(class_level, sub.get('subject_code')) or sub.get('subject_code'),
+                    "grade": sub.get('grade', ''), "marks": m,
+                })
+
             targets.append({
                 "roll_no": s.get('roll_no'), "name": s.get('name'),
-                "section": s.get('section', ''), "gender": s.get('gender', ''),
-                "marks": total, "percentage": round(pct, 2),
+                "section": s.get('section') or 'A', "gender": s.get('gender', ''),
+                "total_marks": sum_main, "percentage": round(pct, 2),
+                "subjects": student_subjects
             })
-    targets.sort(key=lambda x: x['percentage'], reverse=True)
+    targets.sort(key=lambda x: x['total_marks'], reverse=True)
+    return targets
+
+
+def get_90plus_best5_students(students, class_level):
+    targets = []
+    for s in students:
+        subs = s.get('subjects', [])
+        if not subs:
+            continue
+        student_subjects = []
+        for sub in subs:
+            m = sub.get('marks', 0)
+            if isinstance(m, str) and m.isdigit():
+                m = int(m)
+            elif not isinstance(m, (int, float)):
+                m = 0
+            student_subjects.append({
+                "code": sub.get('subject_code'),
+                "name": get_subject_name(class_level, sub.get('subject_code')) or sub.get('subject_code'),
+                "grade": str(sub.get('grade', '')).strip().upper(), "marks": m,
+            })
+        if len(student_subjects) < 5:
+            continue
+        sorted_subs = sorted(student_subjects, key=lambda x: x['marks'], reverse=True)
+        best_5 = sorted_subs[:5]
+        
+        best_5_sum = sum(s_info['marks'] for s_info in best_5)
+        
+        if best_5_sum >= 450:
+            pct = (best_5_sum / 500) * 100
+            targets.append({
+                "roll_no": s.get('roll_no'), "name": s.get('name'),
+                "section": s.get('section') or 'A', "gender": s.get('gender', ''),
+                "total_marks": best_5_sum, "percentage": round(pct, 2),
+                "subjects": best_5,
+            })
+    targets.sort(key=lambda x: x['total_marks'], reverse=True)
     return targets
 
 
@@ -992,7 +1083,7 @@ def get_all_a1_students(students, class_level):
             pct = (total_marks / 500) * 100 if total_marks else 0.0
             targets.append({
                 "roll_no": s.get('roll_no'), "name": s.get('name'),
-                "section": s.get('section', ''), "gender": s.get('gender', ''),
+                "section": s.get('section') or 'A', "gender": s.get('gender', ''),
                 "total_marks": total_marks, "percentage": round(pct, 2),
                 "a1_count": a1_count, "subjects": student_subjects,
             })
@@ -1034,7 +1125,7 @@ def get_a1_best5_students(students, class_level):
             pct = (total_marks / 500) * 100 if total_marks else 0.0
             targets.append({
                 "roll_no": s.get('roll_no'), "name": s.get('name'),
-                "section": s.get('section', ''), "gender": s.get('gender', ''),
+                "section": s.get('section') or 'A', "gender": s.get('gender', ''),
                 "total_marks": total_marks, "percentage": round(pct, 2),
                 "subjects": best_5,
             })
@@ -1072,7 +1163,7 @@ def get_a1_main_students(students, class_level):
 
             targets.append({
                 "roll_no": s.get('roll_no'), "name": s.get('name'),
-                "section": s.get('section', ''), "gender": s.get('gender', ''),
+                "section": s.get('section') or 'A', "gender": s.get('gender', ''),
                 "total_marks": total_marks, "percentage": round(pct, 2),
                 "subjects": student_subjects
             })
