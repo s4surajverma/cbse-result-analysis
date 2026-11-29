@@ -728,6 +728,9 @@ async def students_page(request: Request, class_level: str, db: Session = Depend
 
 # --- Upload CBSE Result File ---
 
+# Repeat uploads of the same school/year/class within this window are not re-logged.
+UPLOAD_LOG_DEDUPE_MINUTES = 30
+
 @app.post("/api/upload/result")
 async def upload_result(
     request: Request,
@@ -801,14 +804,24 @@ async def upload_result(
 
     try:
         ist_time = datetime.utcnow() + timedelta(hours=5, minutes=30)
-        new_log = UploadLog(
-            school_name=metadata.get('school_name', 'Unknown'),
-            exam_year=metadata.get('exam_year', 'Unknown'),
-            class_level=effective_class_level,
-            uploaded_at=ist_time
-        )
-        db.add(new_log)
-        db.commit()
+        log_school = metadata.get('school_name') or 'Unknown'
+        log_year = metadata.get('exam_year') or 'Unknown'
+        # Skip duplicate log entries: the same school/year/class re-uploaded within
+        # the dedupe window (double submits, re-uploads after delete, refreshes).
+        recent_duplicate = db.query(UploadLog.id).filter(
+            UploadLog.school_name == log_school,
+            UploadLog.exam_year == log_year,
+            UploadLog.class_level == effective_class_level,
+            UploadLog.uploaded_at >= ist_time - timedelta(minutes=UPLOAD_LOG_DEDUPE_MINUTES),
+        ).first()
+        if not recent_duplicate:
+            db.add(UploadLog(
+                school_name=log_school,
+                exam_year=log_year,
+                class_level=effective_class_level,
+                uploaded_at=ist_time
+            ))
+            db.commit()
     except Exception as e:
         db.rollback()
         print(f"Failed to save upload log: {e}")

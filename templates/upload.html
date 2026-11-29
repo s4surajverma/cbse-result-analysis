@@ -89,7 +89,10 @@ function buildErrorMessage(data, fallback) {
 }
 
 // Upload handlers
+let uploadInProgress = false;
 async function handleFormSubmit() {
+    // Guard against double submits (double-click, Enter key, re-click before reload)
+    if (uploadInProgress) return false;
     const resultFileInput = document.getElementById('resultFile');
     if (!resultFileInput || !resultFileInput.files || !resultFileInput.files.length) {
         showAlert('Please choose a .txt gazette file before uploading.', true);
@@ -100,12 +103,13 @@ async function handleFormSubmit() {
         showAlert('Only .txt files are allowed for CBSE result upload.', true);
         return false;
     }
+    uploadInProgress = true;
     const btn = document.getElementById('resultBtn');
     if (btn) {
-        btn.disabled = true; 
+        btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Parsing...';
     }
-    
+
     const formElement = document.getElementById('resultForm');
     const fd = new FormData(formElement);
     try {
@@ -113,7 +117,12 @@ async function handleFormSubmit() {
         const data = await parseJsonSafe(res);
         if (res.ok && data && data.success) {
             showAlert(data.message, false);
+            // Keep the button locked and clear the selected file until the page reloads,
+            // otherwise a second click re-uploads the same file.
+            resultFileInput.value = '';
+            if (btn) btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Uploaded';
             setTimeout(() => window.location.reload(), 1500);
+            return false;
         } else {
             showAlert(buildErrorMessage(data, `Upload failed (HTTP ${res.status})`), true);
         }
@@ -121,8 +130,9 @@ async function handleFormSubmit() {
         showAlert('Network error while uploading result file.', true);
     }
     
+    uploadInProgress = false;
     if (btn) {
-        btn.disabled = false; 
+        btn.disabled = false;
         btn.innerHTML = '<i class="bi bi-upload me-1"></i>Upload & Parse';
     }
     return false;
