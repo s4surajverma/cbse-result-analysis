@@ -1,37 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}Contact Us — KVS CBSE Result Analyser{% endblock %}
+{% block title %}Contact Us{% endblock %}
 
 {% block content %}
 <!-- Hero Header -->
-<div class="fade-in-up mb-5"
-    style="background: linear-gradient(135deg, rgba(59,130,246,0.12) 0%, rgba(99,102,241,0.08) 50%, rgba(139,92,246,0.06) 100%); border-radius:16px; padding:2rem; border:1px solid rgba(59,130,246,0.15); position:relative; overflow:hidden;">
-    <div
-        style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);border-radius:50%;">
-    </div>
-    <div
-        style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(139,92,246,0.06) 0%, transparent 70%);border-radius:50%;">
-    </div>
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <div
-                    style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#4f46e5);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(59,130,246,0.3);">
-                    <i class="bi bi-envelope-paper" style="color:#fff;font-size:1.3rem"></i>
-                </div>
-                <h2 class="mb-0" style="font-weight:800;font-size:1.6rem;letter-spacing:-0.5px;">Get in Touch</h2>
-            </div>
-            <p class="mb-0" style="color:var(--text-muted);font-size:0.95rem;max-width:650px;">We're here to help you
-                get the most out of the Result Analyser. Reach out with your questions, feature requests, or technical
-                feedback.</p>
+<header class="page-hero tone-blue fade-in-up mb-4">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-envelope-paper"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Get in Touch</h1>
+            <p class="page-hero-subtitle">We're here to help you get the most out of the Result Analyser. Reach out with your questions, feature requests, or technical feedback.</p>
         </div>
     </div>
-</div>
+</header>
 
 <div class="row g-4 fade-in-up" style="animation-delay: 0.1s;">
     <!-- Contact Info Column -->
     <div class="col-lg-4">
-        <div class="card border-0 h-100"
+        <div class="card h-100"
             style="border-radius:16px; background:var(--card-bg); box-shadow:0 8px 24px rgba(0,0,0,0.03); border:1px solid var(--border-color);">
             <div class="card-body p-4 p-md-5 d-flex flex-column">
                 <h5 class="fw-bold mb-4" style="font-size: 1.25rem;">Contact Information</h5>
@@ -63,7 +49,7 @@
 
     <!-- Contact Form Column -->
     <div class="col-lg-8">
-        <div class="card border-0 h-100"
+        <div class="card h-100"
             style="border-radius:16px; background:var(--card-bg); box-shadow:0 8px 24px rgba(0,0,0,0.03); border:1px solid var(--border-color);">
             <div class="card-body p-4 p-md-5">
                 <h5 class="fw-bold mb-4" style="font-size: 1.25rem;">Send a Message</h5>
@@ -160,8 +146,7 @@
                         </div>
 
                         <div class="col-12 pt-2">
-                            <button type="submit" class="btn btn-primary w-100 rounded-3 fw-bold py-3 submit-btn"
-                                style="background: linear-gradient(135deg, #3b82f6, #4f46e5); border: none; box-shadow: 0 4px 12px rgba(59,130,246,0.3);">
+                            <button type="submit" class="btn btn-primary w-100 rounded-3 fw-bold py-3 submit-btn">
                                 <i class="bi bi-send me-2"></i> Send Message
                             </button>
                         </div>

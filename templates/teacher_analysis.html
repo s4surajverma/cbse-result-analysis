@@ -2,22 +2,18 @@
 {% block title %}Teacher Analysis — {{ class_label }}{% endblock %}
 {% block content %}
 <!-- Hero Header -->
-<div class="fade-in-up mb-4" style="background: linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(6,182,212,0.08) 50%, rgba(236,72,153,0.06) 100%); border-radius:16px; padding:1.75rem 2rem; border:1px solid rgba(99,102,241,0.15); position:relative; overflow:hidden;">
-    <div style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(99,102,241,0.08) 0%, transparent 70%);border-radius:50%;"></div>
-    <div style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(6,182,212,0.06) 0%, transparent 70%);border-radius:50%;"></div>
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <div style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;">
-                    <i class="bi bi-person-workspace" style="color:#fff;font-size:1.1rem"></i>
-                </div>
-                <h2 class="mb-0" style="font-weight:800;font-size:1.5rem;letter-spacing:-0.5px;">Teacher-wise Analysis</h2>
-            </div>
-            <p class="mb-0" style="color:var(--text-muted);font-size:0.88rem;">Performance breakdown for each teacher by subject and section — <span style="font-weight:600;color:var(--text-secondary)">{{ class_label }}</span></p>
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-person-workspace"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Teacher-wise Analysis</h1>
+            <p class="page-hero-subtitle">Performance breakdown for each teacher by subject and section — <span class="hero-context">{{ class_label }}</span></p>
         </div>
-        <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm" style="border-radius:10px;padding:8px 18px;"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
     </div>
-</div>
+    <div class="page-hero-actions">
+        <a href="/analysis/{{ class_level }}" class="btn btn-outline-custom btn-sm"><i class="bi bi-arrow-left me-1"></i>KV Summary</a>
+    </div>
+</header>
 
 {% if no_data %}
 <div class="alert alert-warning"><i class="bi bi-info-circle me-2"></i>No result data loaded. Please upload a CBSE
@@ -35,49 +31,36 @@
 
 <!-- Summary Stat Cards -->
 <div class="row g-3 mb-4">
+    {% set ns = namespace(total_subs=0) %}
+    {% for tid, t in teacher_data.items() %}{% set ns.total_subs = ns.total_subs + t.subjects|length %}{% endfor %}
     <div class="col-6 col-md-3 fade-in-up">
-        <div style="background:linear-gradient(135deg, rgba(99,102,241,0.1), rgba(99,102,241,0.04)); border:1px solid rgba(99,102,241,0.18); border-radius:14px; padding:1.25rem 1.5rem;">
-            <div class="d-flex align-items-center gap-3">
-                <div style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#818cf8);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <i class="bi bi-people-fill" style="color:#fff;font-size:1.15rem"></i>
-                </div>
-                <div>
-                    <div style="font-size:1.6rem;font-weight:800;line-height:1;color:var(--text-primary)">{{ teacher_data|length }}</div>
-                    <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.8px;color:#818cf8;font-weight:600;margin-top:2px;">Teachers Mapped</div>
-                </div>
-            </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="icon-tile tile-indigo"><i class="bi bi-people"></i></span></div>
+            <div class="kpi-label">Teachers Mapped</div>
+            <div class="kpi-value">{{ teacher_data|length }}</div>
         </div>
     </div>
     <div class="col-6 col-md-3 fade-in-up">
-        <div style="background:linear-gradient(135deg, rgba(6,182,212,0.1), rgba(6,182,212,0.04)); border:1px solid rgba(6,182,212,0.18); border-radius:14px; padding:1.25rem 1.5rem;">
-            <div class="d-flex align-items-center gap-3">
-                <div style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#06b6d4,#22d3ee);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <i class="bi bi-book" style="color:#fff;font-size:1.15rem"></i>
-                </div>
-                <div>
-                    {% set ns = namespace(total_subs=0) %}
-                    {% for tid, t in teacher_data.items() %}{% set ns.total_subs = ns.total_subs + t.subjects|length %}{% endfor %}
-                    <div style="font-size:1.6rem;font-weight:800;line-height:1;color:var(--text-primary)">{{ ns.total_subs }}</div>
-                    <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.8px;color:#22d3ee;font-weight:600;margin-top:2px;">Subject Mappings</div>
-                </div>
-            </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="icon-tile tile-cyan"><i class="bi bi-book"></i></span></div>
+            <div class="kpi-label">Subject Mappings</div>
+            <div class="kpi-value">{{ ns.total_subs }}</div>
         </div>
     </div>
     <div class="col-12 col-md-6 fade-in-up">
-        <div style="background:rgba(255,255,255,0.02); border:1px solid var(--border-color); border-radius:14px; padding:1rem 1.5rem; display:flex; align-items:center; gap:12px; height:100%;">
-            <i class="bi bi-lightbulb-fill" style="font-size:1.3rem;color:var(--accent);flex-shrink:0;"></i>
-            <p class="mb-0" style="font-size:0.85rem;color:var(--text-muted);line-height:1.5;">Click on any teacher card below to expand their detailed <strong style="color:var(--text-secondary)">subject-wise</strong> and <strong style="color:var(--text-secondary)">section-wise</strong> performance analysis. Clickable <span style="color:#ef4444;font-weight:600">Fail</span> and <span style="color:var(--text-secondary);font-weight:600">Abst</span> counts show student lists.</p>
+        <div class="callout h-100 align-items-center">
+            <span class="icon-tile tile-amber"><i class="bi bi-lightbulb"></i></span>
+            <div>Click on any teacher card below to expand their detailed <strong>subject-wise</strong> and <strong>section-wise</strong> performance analysis. Clickable <span class="text-danger fw-semibold">Fail</span> and <strong>Abst</strong> counts show student lists.</div>
         </div>
     </div>
 </div>
 
 <!-- Search Bar -->
-<div class="mb-4 fade-in-up" style="position:relative;">
-    <div style="position:relative;">
-        <i class="bi bi-search" style="position:absolute;left:18px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:1rem;pointer-events:none;"></i>
+<div class="mb-4 fade-in-up">
+    <div class="search-field">
+        <i class="bi bi-search"></i>
         <input type="text" id="teacherSearch" placeholder="Search teacher by name, designation, or emp code..." 
-            oninput="filterTeachers()" autocomplete="off"
-            style="width:100%;padding:14px 48px 14px 48px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-primary);font-size:0.92rem;outline:none;transition:border-color 0.2s, box-shadow 0.2s;">
+            oninput="filterTeachers()" autocomplete="off">
         <button id="searchClear" onclick="clearSearch()" class="d-none" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;padding:4px;font-size:1.1rem;line-height:1;" title="Clear search">
             <i class="bi bi-x-circle-fill"></i>
         </button>
@@ -93,7 +76,7 @@
 <div class="accordion" id="teacherAccordion">
     {% for tid, t in teacher_data.items() %}
     <div class="glass-card-static mb-3 fade-in-up teacher-card" data-teacher-name="{{ t.name|lower }}" data-teacher-desg="{{ t.designation|lower }}" data-teacher-emp="{{ t.emp_code|lower }}">
-        <div class="d-flex justify-content-between align-items-center" style="cursor:pointer" data-bs-toggle="collapse"
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2" style="cursor:pointer" data-bs-toggle="collapse"
             data-bs-target="#teacher_{{ tid }}" aria-expanded="false">
             <div>
                 <h5 class="mb-1" style="font-weight:600">

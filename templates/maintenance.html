@@ -5,259 +5,62 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>Under Maintenance — KVS CBSE Result Analyser</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>(function(){var t='light';try{t=localStorage.getItem('kvs-theme')==='dark'?'dark':'light';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
     <style>
+        :root { --bg:#f5f7fb; --surface:#ffffff; --border:#e5e7eb; --text:#0f172a; --muted:#64748b; --subtle:#94a3b8; --primary:#4f46e5; --accent:#2563eb; --track:#e0e7ff; --ok-bg:#ecfdf5; --ok-bd:#a7f3d0; --ok:#047857; color-scheme: light; }
+        [data-theme="dark"] { --bg:#0b1020; --surface:#121829; --border:#232c43; --text:#e8ecf5; --muted:#a5b0c5; --subtle:#7c879c; --primary:#818cf8; --accent:#60a5fa; --track:#1d253b; --ok-bg:rgba(52,211,153,.08); --ok-bd:rgba(52,211,153,.25); --ok:#6ee7b7; color-scheme: dark; }
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
         body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            background: #0f172a;
-            color: #f1f5f9;
-            overflow: hidden;
-            position: relative;
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+            min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: var(--bg); color: var(--text); overflow: hidden; position: relative;
+            -webkit-font-smoothing: antialiased;
         }
-
-        /* Animated gradient background */
         body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
+            content: ''; position: fixed; inset: 0; z-index: 0;
             background:
-                radial-gradient(ellipse at 25% 30%, rgba(79, 70, 229, 0.18) 0%, transparent 55%),
-                radial-gradient(ellipse at 75% 70%, rgba(6, 182, 212, 0.12) 0%, transparent 55%),
-                radial-gradient(ellipse at 50% 50%, rgba(99, 102, 241, 0.06) 0%, transparent 70%);
-            animation: bgShift 12s ease-in-out infinite alternate;
-            z-index: 0;
+                radial-gradient(700px 400px at 15% 10%, rgba(99,102,241,.14), transparent 70%),
+                radial-gradient(600px 400px at 85% 90%, rgba(37,99,235,.12), transparent 70%);
         }
-
-        @keyframes bgShift {
-            0%   { transform: scale(1) rotate(0deg); }
-            100% { transform: scale(1.1) rotate(2deg); }
-        }
-
-        /* Floating particles */
-        .particles {
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            overflow: hidden;
-            pointer-events: none;
-        }
-
-        .particle {
-            position: absolute;
-            width: 4px;
-            height: 4px;
-            border-radius: 50%;
-            background: rgba(99, 102, 241, 0.3);
-            animation: float linear infinite;
-        }
-
-        .particle:nth-child(odd) {
-            background: rgba(6, 182, 212, 0.25);
-        }
-
-        @keyframes float {
-            0%   { transform: translateY(100vh) scale(0); opacity: 0; }
-            10%  { opacity: 1; }
-            90%  { opacity: 1; }
-            100% { transform: translateY(-10vh) scale(1); opacity: 0; }
-        }
-
+        .particles { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+        .particle { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: rgba(99,102,241,.3); animation: float linear infinite; }
+        .particle:nth-child(odd) { background: rgba(37,99,235,.25); }
+        @keyframes float { 0% { transform: translateY(100vh) scale(0); opacity: 0; } 10%,90% { opacity: 1; } 100% { transform: translateY(-10vh) scale(1); opacity: 0; } }
         .maintenance-container {
-            position: relative;
-            z-index: 1;
-            text-align: center;
-            padding: 2.5rem 1.5rem;
-            max-width: 560px;
-            width: 100%;
+            position: relative; z-index: 1; text-align: center; width: calc(100% - 2rem); max-width: 520px;
+            padding: 2.5rem 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+            box-shadow: 0 24px 48px -16px rgba(15,23,42,.18);
         }
-
-        /* Brand Logo */
-        .brand {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.6rem;
-            margin-bottom: 2.5rem;
-            padding: 0.5rem 1.2rem;
-            background: rgba(30, 41, 59, 0.6);
-            border: 1px solid rgba(148, 163, 184, 0.12);
-            border-radius: 12px;
-            backdrop-filter: blur(10px);
-        }
-
-        .brand-icon {
-            width: 36px;
-            height: 36px;
-            background: linear-gradient(135deg, #4f46e5, #06b6d4);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-            color: #fff;
-        }
-
-        .brand-text {
-            font-size: 0.95rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            background: linear-gradient(135deg, #6366f1, #06b6d4);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        /* Animated Gear */
-        .gear-wrapper {
-            position: relative;
-            width: 100px;
-            height: 100px;
-            margin: 0 auto 2rem;
-        }
-
-        .gear-ring {
-            position: absolute;
-            inset: 0;
-            border: 3px solid transparent;
-            border-top-color: #6366f1;
-            border-right-color: #06b6d4;
-            border-radius: 50%;
-            animation: spin 3s linear infinite;
-        }
-
-        .gear-ring-inner {
-            position: absolute;
-            inset: 12px;
-            border: 2px solid transparent;
-            border-bottom-color: #06b6d4;
-            border-left-color: #6366f1;
-            border-radius: 50%;
-            animation: spin 2s linear infinite reverse;
-        }
-
-        .gear-icon {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2.2rem;
-            animation: pulse 2s ease-in-out infinite;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        @keyframes pulse {
-            0%, 100% { transform: scale(1); opacity: 0.8; }
-            50%      { transform: scale(1.08); opacity: 1; }
-        }
-
-        h1 {
-            font-size: 1.65rem;
-            font-weight: 800;
-            letter-spacing: -0.04em;
-            margin-bottom: 0.75rem;
-            line-height: 1.25;
-        }
-
-        h1 span {
-            display: inline;
-            background: linear-gradient(135deg, #6366f1, #22d3ee);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .message {
-            color: #94a3b8;
-            font-size: 0.95rem;
-            line-height: 1.7;
-            margin-bottom: 2rem;
-            max-width: 440px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-
-        /* Return time badge */
-        .eta-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: rgba(16, 185, 129, 0.1);
-            border: 1px solid rgba(16, 185, 129, 0.2);
-            color: #34d399;
-            padding: 0.55rem 1.2rem;
-            border-radius: 50px;
-            font-size: 0.82rem;
-            font-weight: 600;
-            margin-bottom: 2rem;
-        }
-
-        .eta-badge .dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #34d399;
-            animation: blink 1.5s ease-in-out infinite;
-        }
-
-        @keyframes blink {
-            0%, 100% { opacity: 1; }
-            50%      { opacity: 0.3; }
-        }
-
-        /* Progress bar */
-        .progress-track {
-            width: 200px;
-            height: 4px;
-            background: rgba(51, 65, 85, 0.6);
-            border-radius: 2px;
-            margin: 0 auto 2rem;
-            overflow: hidden;
-        }
-
-        .progress-fill {
-            width: 40%;
-            height: 100%;
-            border-radius: 2px;
-            background: linear-gradient(90deg, #4f46e5, #06b6d4);
-            animation: progressSlide 2s ease-in-out infinite;
-        }
-
-        @keyframes progressSlide {
-            0%   { transform: translateX(-100%); }
-            100% { transform: translateX(350%); }
-        }
-
-        /* Footer */
-        .maint-footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            padding: 1rem;
-            text-align: center;
-            font-size: 0.78rem;
-            color: #475569;
-            z-index: 1;
-        }
-
-        /* Responsive */
+        .brand { display: inline-flex; align-items: center; gap: .6rem; margin-bottom: 2rem; }
+        .brand-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 1rem; color: #fff;
+            background: linear-gradient(135deg, #4f46e5, #2563eb); box-shadow: 0 6px 14px -4px rgba(79,70,229,.5); }
+        .brand-text { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 1rem; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+        .gear-wrapper { position: relative; width: 92px; height: 92px; margin: 0 auto 1.75rem; }
+        .gear-ring { position: absolute; inset: 0; border: 3px solid var(--track); border-top-color: var(--primary); border-right-color: var(--accent); border-radius: 50%; animation: spin 3s linear infinite; }
+        .gear-ring-inner { position: absolute; inset: 12px; border: 2px solid transparent; border-bottom-color: var(--accent); border-left-color: var(--primary); border-radius: 50%; animation: spin 2s linear infinite reverse; }
+        .gear-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; animation: pulse 2s ease-in-out infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse { 0%,100% { transform: scale(1); opacity: .85; } 50% { transform: scale(1.08); opacity: 1; } }
+        h1 { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 1.65rem; font-weight: 800; letter-spacing: -.03em; margin-bottom: .75rem; line-height: 1.25; }
+        h1 span { color: var(--text); }
+        .message { color: var(--muted); font-size: .95rem; line-height: 1.7; margin: 0 auto 1.75rem; max-width: 420px; }
+        .eta-badge { display: inline-flex; align-items: center; gap: .5rem; background: var(--ok-bg); border: 1px solid var(--ok-bd); color: var(--ok);
+            padding: .5rem 1.1rem; border-radius: 999px; font-size: .82rem; font-weight: 600; margin-bottom: 1.75rem; }
+        .eta-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: blink 1.5s ease-in-out infinite; }
+        @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+        .progress-track { width: 200px; height: 4px; background: var(--track); border-radius: 999px; margin: 0 auto; overflow: hidden; }
+        .progress-fill { width: 40%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--accent)); animation: progressSlide 2s ease-in-out infinite; }
+        @keyframes progressSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+        .maint-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 1rem; text-align: center; font-size: .78rem; color: var(--subtle); z-index: 1; }
         @media (max-width: 480px) {
-            .maintenance-container { padding: 1.5rem 1rem; }
+            .maintenance-container { padding: 2rem 1.25rem; }
             h1 { font-size: 1.35rem; }
-            .message { font-size: 0.88rem; }
-            .gear-wrapper { width: 80px; height: 80px; }
-            .gear-icon { font-size: 1.8rem; }
+            .message { font-size: .88rem; }
+            .gear-wrapper { width: 76px; height: 76px; }
+            .gear-icon { font-size: 1.7rem; }
         }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
     </style>
 </head>
 <body>
@@ -268,7 +71,7 @@
     <div class="maintenance-container">
         <!-- Brand -->
         <div class="brand">
-            <div class="brand-icon">📊</div>
+            <div class="brand-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="9" width="3" height="6" rx="1"/><rect x="6.5" y="5" width="3" height="10" rx="1"/><rect x="12" y="1" width="3" height="14" rx="1"/></svg></div>
             <div class="brand-text">KVS Result Analyser</div>
         </div>
 

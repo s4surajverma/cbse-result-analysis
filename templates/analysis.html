@@ -1,23 +1,17 @@
 {% extends "base.html" %}
-{% block title %}{{ class_label }} Analysis — KVS CBSE Result Analyser{% endblock %}
+{% block title %}{{ class_label }} Analysis{% endblock %}
 
 {% block content %}
 <!-- Hero Header -->
-<div class="fade-in-up mb-4" style="background: linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(139,92,246,0.08) 50%, rgba(59,130,246,0.06) 100%); border-radius:16px; padding:1.75rem 2rem; border:1px solid rgba(99,102,241,0.15); position:relative; overflow:hidden;">
-    <div style="position:absolute;top:-30px;right:-30px;width:180px;height:180px;background:radial-gradient(circle, rgba(99,102,241,0.08) 0%, transparent 70%);border-radius:50%;"></div>
-    <div style="position:absolute;bottom:-40px;left:30%;width:200px;height:200px;background:radial-gradient(circle, rgba(139,92,246,0.06) 0%, transparent 70%);border-radius:50%;"></div>
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3" style="position:relative;z-index:1;">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <div style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;">
-                    <i class="bi bi-bar-chart-line" style="color:#fff;font-size:1.1rem"></i>
-                </div>
-                <h2 class="mb-0" style="font-weight:800;font-size:1.5rem;letter-spacing:-0.5px;">{{ class_label }} Result Analysis</h2>
-            </div>
-            <p class="mb-0" style="color:var(--text-muted);font-size:0.88rem;">Comprehensive overview and key performance metrics for AISSE{% if class_level == 'CLASS_XII' %}CE{% endif %}</p>
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-bar-chart-line"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">{{ class_label }} Result Analysis</h1>
+            <p class="page-hero-subtitle">Comprehensive overview and key performance metrics for AISSE{% if class_level == 'CLASS_XII' %}CE{% endif %}</p>
         </div>
     </div>
-</div>
+</header>
 
 {% if no_data %}
 <div class="glass-card-static empty-state fade-in-up">
@@ -30,16 +24,16 @@
 
 <!-- ── KV-Level Result Analysis Table ── -->
 <div class="glass-card-static mb-4 fade-in-up">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <h6 style="font-weight:600;margin-bottom:0"><i class="bi bi-graph-up me-2"
                 style="color:var(--primary-light)"></i>Vidyalaya Result Summary</h6>
         <div class="d-flex align-items-center"
-            style="background: rgba(99,102,241,0.1); padding: 4px 12px; border-radius: 20px; border: 1px solid rgba(99,102,241,0.2);">
-            <i class="bi bi-calculator me-2" style="color: var(--primary-light);"></i>
+            style="background: var(--surface); padding: 2px 10px; border-radius: 8px; border: 1px solid var(--border-strong); box-shadow: var(--shadow-xs);">
+            <i class="bi bi-calculator me-2" style="color: var(--text-muted);"></i>
             <label class="me-2 mb-0" style="font-size:0.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px">Mode:</label>
             <form id="calcModeForm" method="GET" style="margin:0;display:flex;align-items:center;">
                 <select id="calcModeSelector" name="mode" class="form-select form-select-sm border-0 shadow-none me-2"
-                    style="width: auto; background-color: transparent; color: var(--primary-light); font-weight:700; cursor:pointer; padding-left:0;"
+                    style="width: auto; background-color: transparent; color: var(--text-primary); font-weight:600; cursor:pointer; padding-left:0;"
                     onchange="handleModeChange(this)">
                     <option value="main_5" style="background: var(--bg-card); color: var(--text-primary)" {% if calc_mode == 'main_5' %}selected{% endif %}>Main 5 Subjects</option>
 
@@ -228,7 +222,7 @@
 <!-- ── Top 10 Students (Main 5 & Best 5) ── -->
 <div class="row g-4 mb-4">
     <!-- Top 10 Students — Main 5 Subjects -->
-    <div class="col-lg-6 fade-in-up">
+    <div class="col-xxl-6 fade-in-up">
         {% if toppers_main5 %}
         <div class="glass-card-static h-100">
             <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-trophy me-2"
@@ -275,7 +269,7 @@
     </div>
 
     <!-- Top 10 Students — Best 5 Subjects -->
-    <div class="col-lg-6 fade-in-up">
+    <div class="col-xxl-6 fade-in-up">
         {% if toppers_best5 %}
         <div class="glass-card-static h-100">
             <h6 style="font-weight:600;margin-bottom:1rem"><i class="bi bi-stars me-2"

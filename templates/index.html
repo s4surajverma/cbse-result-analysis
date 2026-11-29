@@ -1,595 +1,261 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — KVS CBSE Result Analyser{% endblock %}
-
-{% block extra_head %}
-<style>
-    /* ── Enterprise Dashboard Styles ─────────────────────────── */
-    /* ── Enterprise Dashboard Styles ─────────────────────────── */
-    .hero-banner {
-        position: relative;
-        background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
-        border-radius: 16px;
-        padding: 2.5rem 3rem;
-        color: white;
-        overflow: hidden;
-        box-shadow: var(--shadow-md);
-        margin-bottom: 2.5rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 2rem;
-    }
-
-    .hero-banner::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        background: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMSIgZmlsbD0icmdiYSgyNTUsIDI1NSwgMjU1LCAwLjA1KSIvPjwvc3ZnPg==');
-        opacity: 0.8;
-        z-index: 1;
-        pointer-events: none;
-    }
-
-    .hero-content {
-        position: relative;
-        z-index: 2;
-        flex: 1 1 500px;
-    }
-
-    .hero-text h1 {
-        font-size: 2rem;
-        font-weight: 800;
-        margin-bottom: 0.5rem;
-        letter-spacing: -0.01em;
-        color: #ffffff;
-    }
-
-    .hero-text p {
-        font-size: 1rem;
-        color: rgba(255, 255, 255, 0.9);
-        margin-bottom: 0;
-        line-height: 1.5;
-        max-width: 600px;
-    }
-
-    .hero-stats {
-        position: relative;
-        z-index: 2;
-        display: flex;
-        gap: 1rem;
-        flex-wrap: wrap;
-    }
-
-    .hero-stat-box {
-        background: rgba(255, 255, 255, 0.15);
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 12px;
-        padding: 1.25rem 1.5rem;
-        text-align: center;
-        min-width: 150px;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-    }
-
-    .hero-stat-label {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: rgba(255, 255, 255, 0.8);
-        font-weight: 600;
-        margin-bottom: 0.25rem;
-    }
-
-    .hero-stat-value {
-        font-size: 1.5rem;
-        font-weight: 800;
-        line-height: 1.2;
-        color: #ffffff;
-    }
-
-    /* Status Cards */
-    .status-section-title {
-        font-size: 1rem;
-        font-weight: 700;
-        margin-bottom: 1.25rem;
-        color: var(--text-primary);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .status-card {
-        background: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 12px;
-        padding: 1.25rem;
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        box-shadow: var(--shadow-sm);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .status-card:hover {
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-md);
-    }
-
-    .status-card.active {
-        border-left: 4px solid var(--success);
-    }
-
-    .status-card.pending {
-        border-left: 4px solid var(--warning);
-    }
-
-    .status-icon-wrapper {
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.25rem;
-        flex-shrink: 0;
-    }
-
-    .active .status-icon-wrapper {
-        background: rgba(16, 185, 129, 0.15);
-        color: var(--success);
-    }
-
-    .pending .status-icon-wrapper {
-        background: rgba(245, 158, 11, 0.15);
-        color: var(--warning);
-    }
-
-    .status-info h6 {
-        margin: 0;
-        font-weight: 700;
-        font-size: 0.95rem;
-        color: var(--text-primary);
-    }
-
-    .status-info p {
-        margin: 0;
-        font-size: 0.8rem;
-        color: var(--text-muted);
-        margin-top: 2px;
-    }
-
-    .status-badge {
-        margin-left: auto;
-        padding: 0.25rem 0.6rem;
-        border-radius: 6px;
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-
-    .active .status-badge {
-        background: rgba(16, 185, 129, 0.1);
-        color: var(--success);
-        border: 1px solid rgba(16, 185, 129, 0.2);
-    }
-
-    .pending .status-badge {
-        background: rgba(245, 158, 11, 0.1);
-        color: var(--warning);
-        border: 1px solid rgba(245, 158, 11, 0.2);
-    }
-
-    /* Action Cards Config */
-    .action-card {
-        background: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 12px;
-        padding: 1.5rem;
-        text-align: left;
-        cursor: pointer;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        box-shadow: var(--shadow-sm);
-        position: relative;
-        overflow: hidden;
-        z-index: 1;
-    }
-
-    .action-card::before {
-        content: "";
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 0;
-        height: 100%;
-        transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-        z-index: -1;
-    }
-
-    .action-card.upload::before {
-        background: linear-gradient(90deg, rgba(99, 102, 241, 0.15) 0%, transparent 100%);
-    }
-
-    .action-card.analyze-x::before {
-        background: linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, transparent 100%);
-    }
-
-    .action-card.analyze-xii::before {
-        background: linear-gradient(90deg, rgba(6, 182, 212, 0.15) 0%, transparent 100%);
-    }
-
-    .action-card.advanced::before {
-        background: linear-gradient(90deg, rgba(245, 158, 11, 0.15) 0%, transparent 100%);
-    }
-
-    .action-card:hover {
-        transform: translateY(-4px);
-        box-shadow: var(--shadow-md);
-    }
-
-    .action-card:hover::before {
-        width: 100%;
-    }
-
-    .action-card.upload:hover {
-        border-color: rgba(99, 102, 241, 0.4);
-    }
-
-    .action-card.analyze-x:hover {
-        border-color: rgba(16, 185, 129, 0.4);
-    }
-
-    .action-card.analyze-xii:hover {
-        border-color: rgba(6, 182, 212, 0.4);
-    }
-
-    .action-card.advanced:hover {
-        border-color: rgba(245, 158, 11, 0.4);
-    }
-
-    .action-header {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        margin-bottom: 0.75rem;
-    }
-
-    .action-icon {
-        width: 42px;
-        height: 42px;
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.25rem;
-        flex-shrink: 0;
-        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .action-card:hover .action-icon {
-        transform: scale(1.1) rotate(5deg);
-    }
-
-    .action-card.upload .action-icon {
-        background: rgba(99, 102, 241, 0.1);
-        color: var(--primary);
-    }
-
-    .action-card.analyze-x .action-icon {
-        background: rgba(16, 185, 129, 0.1);
-        color: var(--success);
-    }
-
-    .action-card.analyze-xii .action-icon {
-        background: rgba(6, 182, 212, 0.1);
-        color: var(--accent);
-    }
-
-    .action-card.advanced .action-icon {
-        background: rgba(245, 158, 11, 0.1);
-        color: var(--warning);
-    }
-
-    .action-card h5 {
-        font-weight: 700;
-        font-size: 1.05rem;
-        color: var(--text-primary);
-        margin: 0;
-    }
-
-    .action-card p {
-        font-size: 0.85rem;
-        color: var(--text-muted);
-        margin: 0;
-        line-height: 1.5;
-    }
-
-    /* Privacy Trust Banner */
-    .trust-banner {
-        display: flex;
-        align-items: flex-start;
-        gap: 1.25rem;
-        background: rgba(16, 185, 129, 0.06);
-        border: 1px solid rgba(16, 185, 129, 0.25);
-        border-left: 4px solid var(--success);
-        border-radius: 14px;
-        padding: 1.1rem 1.5rem;
-        margin-bottom: 2.5rem;
-        backdrop-filter: blur(8px);
-        box-shadow: 0 2px 12px rgba(16, 185, 129, 0.08);
-    }
-
-    .trust-banner .trust-icon {
-        flex-shrink: 0;
-        width: 42px;
-        height: 42px;
-        background: rgba(16, 185, 129, 0.12);
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.3rem;
-        color: var(--success);
-    }
-
-    .trust-banner .trust-body {
-        flex: 1;
-    }
-
-    .trust-banner .trust-title {
-        font-weight: 700;
-        font-size: 0.95rem;
-        color: var(--success);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 0.3rem;
-    }
-
-    .trust-banner .trust-text {
-        font-size: 0.82rem;
-        color: var(--text-secondary);
-        line-height: 1.55;
-        margin: 0;
-    }
-
-    .trust-banner .trust-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 0.6rem;
-    }
-
-    .trust-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 3px 10px;
-        border-radius: 20px;
-        font-size: 0.73rem;
-        font-weight: 600;
-        background: rgba(16, 185, 129, 0.1);
-        color: var(--success);
-        border: 1px solid rgba(16, 185, 129, 0.2);
-        letter-spacing: 0.01em;
-    }
-
-    /* Support Banner */
-    .support-banner {
-        display: flex;
-        align-items: flex-start;
-        gap: 1.25rem;
-        background: rgba(6, 182, 212, 0.06);
-        border: 1px solid rgba(6, 182, 212, 0.25);
-        border-left: 4px solid var(--accent);
-        border-radius: 14px;
-        padding: 1.1rem 1.5rem;
-        margin-bottom: 2.5rem;
-        backdrop-filter: blur(8px);
-        box-shadow: 0 2px 12px rgba(6, 182, 212, 0.08);
-    }
-
-    .support-banner .support-icon {
-        flex-shrink: 0;
-        width: 42px;
-        height: 42px;
-        background: rgba(6, 182, 212, 0.12);
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.3rem;
-        color: var(--accent);
-    }
-
-    .support-banner .support-body {
-        flex: 1;
-    }
-
-    .support-banner .support-title {
-        font-weight: 700;
-        font-size: 0.95rem;
-        color: var(--accent);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 0.3rem;
-    }
-
-    .support-banner .support-text {
-        font-size: 0.82rem;
-        color: var(--text-secondary);
-        line-height: 1.55;
-        margin: 0;
-    }
-</style>
-{% endblock %}
+{% block title %}Dashboard{% endblock %}
 
 {% block content %}
-<!-- Hero Section -->
-<div class="hero-banner fade-in-up">
-    <div class="hero-content">
-        <div class="hero-text">
-            <h1>Welcome{% if school_name %}, {{ school_name }}{% else %}!{% endif %}</h1>
-            <p>Your centralized dashboard for CBSE exam result analytics, insights, and data management.</p>
+{% set _sid = request.session.get("session_id") if request and request.session else None %}
+{% set _ud = user_data.get(_sid, {}) if _sid else {} %}
+
+{# Per-class counts straight from the parsed gazette (no recalculation of PI etc.) #}
+{% set st = namespace(x_total=0, x_pass=0, x_comp=0, x_boys=0, x_girls=0, xii_total=0, xii_pass=0, xii_comp=0, xii_boys=0, xii_girls=0) %}
+{% for s in _ud.get('CLASS_X', []) %}
+    {% set rs = (s.result_status or '')|upper %}
+    {% set st.x_total = st.x_total + 1 %}
+    {% if rs == 'PASS' %}{% set st.x_pass = st.x_pass + 1 %}{% elif 'COMP' in rs %}{% set st.x_comp = st.x_comp + 1 %}{% endif %}
+    {% if s.gender == 'M' %}{% set st.x_boys = st.x_boys + 1 %}{% elif s.gender == 'F' %}{% set st.x_girls = st.x_girls + 1 %}{% endif %}
+{% endfor %}
+{% for s in _ud.get('CLASS_XII', []) %}
+    {% set rs = (s.result_status or '')|upper %}
+    {% set st.xii_total = st.xii_total + 1 %}
+    {% if rs == 'PASS' %}{% set st.xii_pass = st.xii_pass + 1 %}{% elif 'COMP' in rs %}{% set st.xii_comp = st.xii_comp + 1 %}{% endif %}
+    {% if s.gender == 'M' %}{% set st.xii_boys = st.xii_boys + 1 %}{% elif s.gender == 'F' %}{% set st.xii_girls = st.xii_girls + 1 %}{% endif %}
+{% endfor %}
+{% set all_total = st.x_total + st.xii_total %}
+{% set all_pass = st.x_pass + st.xii_pass %}
+{% set all_girls = st.x_girls + st.xii_girls %}
+{% set primary_cls = 'CLASS_X' if has_x else ('CLASS_XII' if has_xii else None) %}
+
+<!-- Welcome banner -->
+<section class="welcome-hero fade-in-up">
+    <div class="wh-body">
+        <p class="wh-eyebrow">Welcome to</p>
+        <h1>KVS Result Analyser</h1>
+        <p>Your centralized dashboard for CBSE exam result analytics, insights, and data management.</p>
+        <div class="wh-chips">
+            {% if school_name %}<span class="wh-chip"><i class="bi bi-building"></i>{{ school_name }}</span>{% endif %}
+            {% if has_x or has_xii %}
+                {% if exam_year %}<span class="wh-chip"><i class="bi bi-calendar3"></i>Exam Year {{ exam_year }}</span>{% endif %}
+                <span class="wh-chip"><i class="bi bi-people"></i>{{ student_count }} Students</span>
+            {% else %}
+                <a href="/upload" class="btn btn-primary-custom"><i class="bi bi-cloud-arrow-up"></i>Upload Data</a>
+            {% endif %}
         </div>
     </div>
-    {% if has_x or has_xii %}
-    <div class="hero-stats">
-        <div class="hero-stat-box">
-            <div class="hero-stat-label">Exam Year</div>
-            <div class="hero-stat-value">{{ exam_year }}</div>
-        </div>
-        <div class="hero-stat-box">
-            <div class="hero-stat-label">Total Students</div>
-            <div class="hero-stat-value">{{ student_count }}</div>
+    <div class="wh-art" aria-hidden="true">
+        <svg viewBox="0 0 280 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="150" cy="176" rx="118" ry="9" fill="#4f46e5" opacity=".12"/>
+            <path d="M24 150c-10-26 4-52 22-60-2 22 6 42-6 60z" fill="#818cf8" opacity=".55"/>
+            <path d="M256 120c14-22 6-50-10-62 0 22-10 40 0 62z" fill="#5eead4" opacity=".6"/>
+            <rect x="62" y="38" width="170" height="114" rx="10" fill="#1e1b5e"/>
+            <rect x="70" y="46" width="154" height="98" rx="6" fill="#fff"/>
+            <rect x="86" y="104" width="14" height="28" rx="3" fill="#a5b4fc"/>
+            <rect x="106" y="90" width="14" height="42" rx="3" fill="#818cf8"/>
+            <rect x="126" y="74" width="14" height="58" rx="3" fill="#6366f1"/>
+            <rect x="146" y="62" width="14" height="70" rx="3" fill="#4f46e5"/>
+            <circle cx="192" cy="80" r="17" fill="#e0e7ff"/>
+            <path d="M192 80V63a17 17 0 0 1 17 17z" fill="#f59e0b"/>
+            <path d="M192 80h17a17 17 0 0 1-29 12z" fill="#6366f1"/>
+            <rect x="176" y="110" width="34" height="5" rx="2.5" fill="#c7d2fe"/>
+            <rect x="176" y="121" width="24" height="5" rx="2.5" fill="#e0e7ff"/>
+            <path d="M44 166h212l-10 6H54z" fill="#312e81"/>
+            <rect x="30" y="140" width="60" height="10" rx="3" fill="#6366f1"/>
+            <rect x="36" y="150" width="56" height="10" rx="3" fill="#a5b4fc"/>
+            <path d="M118 22l40-14 40 14-40 14z" fill="#1e1b5e"/>
+            <path d="M134 28v12c0 6 48 6 48 0V28l-24 8z" fill="#312e81"/>
+            <path d="M190 24v16" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+    </div>
+</section>
+
+<!-- KPI row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3 fade-in-up">
+        <div class="metric-card">
+            <span class="icon-tile lg round tile-blue"><i class="bi bi-people"></i></span>
+            <div class="mc-body">
+                <div class="mc-value">{{ student_count if student_count else '—' }}</div>
+                <div class="mc-label">Total Students</div>
+                <div class="mc-meta">{% if all_total %}<span class="up">{{ all_girls }} girls</span> · {{ all_total - all_girls }} boys{% else %}No gazette uploaded yet{% endif %}</div>
+            </div>
         </div>
     </div>
-    {% endif %}
+    <div class="col-6 col-xl-3 fade-in-up">
+        <div class="metric-card">
+            <span class="icon-tile lg round tile-indigo"><i class="bi bi-patch-check"></i></span>
+            <div class="mc-body">
+                <div class="mc-value">{{ all_pass if all_total else '—' }}</div>
+                <div class="mc-label">Passed</div>
+                <div class="mc-meta">{% if all_total %}<span class="up">{{ '%.1f'|format(all_pass * 100 / all_total) }}%</span> of registered students{% else %}Awaiting results{% endif %}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3 fade-in-up">
+        <div class="metric-card">
+            <span class="icon-tile lg round tile-purple"><i class="bi bi-mortarboard"></i></span>
+            <div class="mc-body">
+                <div class="mc-value">{{ st.x_total if has_x else '—' }}</div>
+                <div class="mc-label">Class X</div>
+                <div class="mc-meta">{% if has_x %}<span class="up">{{ st.x_pass }} passed</span>{% if st.x_comp %} · <span class="warn">{{ st.x_comp }} comp</span>{% endif %}{% else %}Gazette not uploaded{% endif %}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3 fade-in-up">
+        <div class="metric-card">
+            <span class="icon-tile lg round tile-amber"><i class="bi bi-mortarboard-fill"></i></span>
+            <div class="mc-body">
+                <div class="mc-value">{{ st.xii_total if has_xii else '—' }}</div>
+                <div class="mc-label">Class XII</div>
+                <div class="mc-meta">{% if has_xii %}<span class="up">{{ st.xii_pass }} passed</span>{% if st.xii_comp %} · <span class="warn">{{ st.xii_comp }} comp</span>{% endif %}{% else %}Gazette not uploaded{% endif %}</div>
+            </div>
+        </div>
+    </div>
 </div>
 
-<!-- ── Support Banner ── -->
-<div class="support-banner fade-in-up" style="animation-delay: 0.05s;">
-    <div class="support-icon">
-        <i class="bi bi-envelope-paper-fill"></i>
+<div class="row g-3 mb-3">
+    <!-- Quick stats -->
+    <div class="col-xxl-6 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head">
+                <h2><i class="bi bi-bar-chart-line"></i>Quick Stats</h2>
+                {% if primary_cls %}<a class="link" href="/analysis/{{ primary_cls }}">View summary</a>{% endif %}
+            </div>
+            {% if all_total %}
+            <div class="class-split mb-3">
+                {% for cls, label, total, passed, comp in [('CLASS_X', 'Class X', st.x_total, st.x_pass, st.x_comp), ('CLASS_XII', 'Class XII', st.xii_total, st.xii_pass, st.xii_comp)] %}
+                {% if total %}
+                {% set pct = passed * 100 / total %}
+                <a class="class-block text-reset" href="/analysis/{{ cls }}">
+                    <div class="cb-head"><span class="cb-name">{{ label }}</span><span class="status-pill ok">Loaded</span></div>
+                    <div class="d-flex align-items-baseline justify-content-between mb-2"><span class="text-muted small">Pass rate</span><span class="cb-pct">{{ '%.1f'|format(pct) }}%</span></div>
+                    <div class="meter"><span class="green" style="width:{{ pct }}%"></span></div>
+                    <div class="cb-stats">
+                        <span><b>{{ total }}</b>Students</span>
+                        <span><b>{{ passed }}</b>Passed</span>
+                        <span><b>{{ comp }}</b>Comp</span>
+                    </div>
+                </a>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% set gpct = all_girls * 100 / all_total %}
+            <div class="meter-row">
+                <div class="meter-head"><span class="k">Girls / Boys</span><span class="v">{{ all_girls }} / {{ all_total - all_girls }}</span></div>
+                <div class="meter"><span class="purple" style="width:{{ gpct }}%"></span></div>
+            </div>
+            {% set cp = (st.x_comp + st.xii_comp) * 100 / all_total %}
+            <div class="meter-row">
+                <div class="meter-head"><span class="k">Compartment</span><span class="v">{{ st.x_comp + st.xii_comp }}</span></div>
+                <div class="meter"><span class="orange" style="width:{{ cp }}%"></span></div>
+            </div>
+            {% else %}
+            <div class="empty-state py-4">
+                <div class="empty-icon"><i class="bi bi-cloud-arrow-up"></i></div>
+                <h3>No results loaded yet</h3>
+                <p>Stats appear here once a gazette file is uploaded.</p>
+                <a href="/upload" class="btn btn-primary-custom mt-2"><i class="bi bi-cloud-arrow-up"></i>Upload Data</a>
+            </div>
+            {% endif %}
+        </section>
     </div>
-    <div class="support-body">
-        <div class="support-title">
-            <i class="bi bi-chat-left-dots-fill" style="font-size:0.85rem"></i>
-            We're Here to Help!
-        </div>
-        <p class="support-text">
-            Drop us an email anytime for suggestions, bugs, or general queries.<br>
-            <strong>Suraj Kr Verma, JSA, KV Aurangabad (Patna Region)</strong> &mdash; <a
-                href="mailto:surajvermakvs@gmail.com" class="fw-bold text-decoration-none"
-                style="color: var(--accent);">surajvermakvs@gmail.com</a>
-        </p>
+
+    <!-- Quick actions -->
+    <div class="col-xxl-6 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-lightning-charge"></i>Quick Actions</h2></div>
+            <div class="qa-grid">
+                <a class="qa-tile qa-blue" href="/upload"><i class="bi bi-cloud-arrow-up"></i>Upload Data</a>
+                <a class="qa-tile qa-purple" href="/analysis/CLASS_X"><i class="bi bi-mortarboard"></i><span>Class X Analysis{% if not has_x %}<small>Not loaded</small>{% endif %}</span></a>
+                <a class="qa-tile qa-green" href="/analysis/CLASS_XII"><i class="bi bi-mortarboard-fill"></i><span>Class XII Analysis{% if not has_xii %}<small>Not loaded</small>{% endif %}</span></a>
+                <a class="qa-tile qa-orange" href="/advanced-analysis"><i class="bi bi-database-gear"></i>Advanced Analysis</a>
+                <a class="qa-tile qa-indigo" href="/export"><i class="bi bi-file-earmark-excel"></i>Export Reports</a>
+                {% if primary_cls %}
+                {% set p = '/analysis/' ~ primary_cls %}
+                {% set plabel = 'Class X' if primary_cls == 'CLASS_X' else 'Class XII' %}
+                <a class="qa-tile qa-cyan" href="{{ p }}/teachers"><i class="bi bi-person-workspace"></i><span>Teacher Analysis<small>{{ plabel }}</small></span></a>
+                <a class="qa-tile qa-teal" href="{{ p }}/subjects"><i class="bi bi-book"></i><span>Subject Analysis<small>{{ plabel }}</small></span></a>
+                <a class="qa-tile qa-pink" href="{{ p }}/students"><i class="bi bi-list-ul"></i><span>Student List<small>{{ plabel }}</small></span></a>
+                {% else %}
+                <a class="qa-tile qa-cyan" href="/whats-new"><i class="bi bi-stars"></i>What's New 2026</a>
+                <a class="qa-tile qa-teal" href="/about"><i class="bi bi-info-circle"></i>About</a>
+                <a class="qa-tile qa-pink" href="/contact"><i class="bi bi-envelope"></i>Contact Us</a>
+                {% endif %}
+            </div>
+        </section>
     </div>
 </div>
 
-<!-- ── Data Privacy & Trust Banner ── -->
-<div class="trust-banner fade-in-up">
-    <div class="trust-icon">
-        <i class="bi bi-shield-lock-fill"></i>
+<div class="row g-3">
+    <!-- Analysis modules / getting started -->
+    <div class="col-xl-7 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head">
+                <h2><i class="bi bi-grid-1x2"></i>{% if primary_cls %}Analysis Modules{% else %}Get Started{% endif %}</h2>
+                {% if primary_cls %}<a class="link" href="/analysis/{{ primary_cls }}">View summary</a>{% endif %}
+            </div>
+
+            {% if primary_cls %}
+            {% set p = '/analysis/' ~ primary_cls %}
+            {% set plabel = 'Class X' if primary_cls == 'CLASS_X' else 'Class XII' %}
+            <div class="list-rows">
+                <a class="list-row" href="{{ p }}"><span class="icon-tile sm tile-blue"><i class="bi bi-graph-up"></i></span>
+                    <div class="lr-body"><div class="lr-title">KV Result Summary</div><div class="lr-sub">Pass %, P.I., marks bands and grade distribution</div></div><span class="lr-meta">{{ plabel }}</span></a>
+                <a class="list-row" href="{{ p }}/subjects"><span class="icon-tile sm tile-cyan"><i class="bi bi-book"></i></span>
+                    <div class="lr-body"><div class="lr-title">Subject-wise Analysis</div><div class="lr-sub">Gender breakdown, grades and marks per subject</div></div><span class="lr-meta">{{ plabel }}</span></a>
+                <a class="list-row" href="{{ p }}/students"><span class="icon-tile sm tile-green"><i class="bi bi-people"></i></span>
+                    <div class="lr-body"><div class="lr-title">Student Performance List</div><div class="lr-sub">Search, sort and view each student's detailed marks</div></div><span class="lr-meta">{{ plabel }}</span></a>
+                <a class="list-row" href="{{ p }}/toppers/subjects"><span class="icon-tile sm tile-amber"><i class="bi bi-trophy"></i></span>
+                    <div class="lr-body"><div class="lr-title">Toppers &amp; Achievers</div><div class="lr-sub">Subject toppers, 90%+ achievers and A1 students</div></div><span class="lr-meta">{{ plabel }}</span></a>
+                <a class="list-row" href="{{ p }}/failures"><span class="icon-tile sm tile-red"><i class="bi bi-exclamation-triangle"></i></span>
+                    <div class="lr-body"><div class="lr-title">Failure Analysis</div><div class="lr-sub">Compartment, essential repeat and subject failures</div></div><span class="lr-meta">{{ plabel }}</span></a>
+                <a class="list-row" href="{{ p }}/teachers"><span class="icon-tile sm tile-purple"><i class="bi bi-person-workspace"></i></span>
+                    <div class="lr-body"><div class="lr-title">Teacher &amp; Section Analysis</div><div class="lr-sub">Requires student and subject-teacher mapping</div></div><span class="lr-meta">{{ plabel }}</span></a>
+            </div>
+            {% else %}
+            <div class="list-rows">
+                <a class="list-row" href="/upload"><span class="icon-tile sm tile-blue"><i class="bi bi-1-circle"></i></span>
+                    <div class="lr-body"><div class="lr-title">Upload CBSE gazette (.txt)</div><div class="lr-sub">Class X and/or Class XII result file from CBSE</div></div><span class="lr-meta">Required</span></a>
+                <a class="list-row" href="/advanced-analysis"><span class="icon-tile sm tile-purple"><i class="bi bi-2-circle"></i></span>
+                    <div class="lr-body"><div class="lr-title">Map students &amp; teachers</div><div class="lr-sub">Unlock section, shift and teacher-wise analysis</div></div><span class="lr-meta">Optional</span></a>
+                <a class="list-row" href="/export"><span class="icon-tile sm tile-teal"><i class="bi bi-3-circle"></i></span>
+                    <div class="lr-body"><div class="lr-title">Analyse &amp; export</div><div class="lr-sub">Explore dashboards and download Excel reports</div></div><span class="lr-meta">Reports</span></a>
+            </div>
+            {% endif %}
+        </section>
     </div>
-    <div class="trust-body">
-        <div class="trust-title">
-            <i class="bi bi-lock-fill" style="font-size:0.85rem"></i>
-            Your Data Never Leaves Your Network
-        </div>
-        <p class="trust-text">
-            All uploaded CBSE Text files and Excel Templates are parsed and processed entirely within your local server
-            session.
-            <strong>No result data is stored in any database or sent to any external server.</strong>
-            Data is held in volatile in-memory session storage and is automatically cleared when the server restarts or
-            your session expires.
-        </p>
-        <div class="trust-chips">
-            <span class="trust-chip"><i class="bi bi-check-circle-fill"></i> Zero server-side persistence</span>
-            <span class="trust-chip"><i class="bi bi-check-circle-fill"></i> No external data transfer</span>
-            <span class="trust-chip"><i class="bi bi-check-circle-fill"></i> Volatile in-memory session only</span>
-            <span class="trust-chip"><i class="bi bi-check-circle-fill"></i> Auto-cleared on session end</span>
+
+    <!-- Data status + support -->
+    <div class="col-xl-5 d-flex flex-column gap-3 fade-in-up">
+        <section class="glass-card-static">
+            <div class="card-head"><h2><i class="bi bi-database-check"></i>Data Status</h2><a class="link" href="/upload">Manage</a></div>
+            <div class="kv-row"><span class="k">Class X gazette</span>{% if has_x %}<span class="status-pill ok">Loaded</span>{% else %}<span class="status-pill pending">Pending</span>{% endif %}</div>
+            <div class="kv-row"><span class="k">Class XII gazette</span>{% if has_xii %}<span class="status-pill ok">Loaded</span>{% else %}<span class="status-pill pending">Pending</span>{% endif %}</div>
+            <div class="kv-row"><span class="k">Exam year</span><span class="v">{{ exam_year or '—' }}</span></div>
+            <div class="kv-row"><span class="k">Gazette format</span><span class="v">{% if has_x or has_xii %}{{ format_version }}{% else %}—{% endif %}</span></div>
+        </section>
+
+        <div class="callout flex-grow-1">
+            <span class="icon-tile tile-blue"><i class="bi bi-envelope"></i></span>
+            <div>
+                <strong>We're here to help!</strong> Drop us an email anytime for suggestions, bugs, or general queries.<br>
+                Suraj Kr Verma, JSA, KV Aurangabad (Patna Region) —
+                <a href="mailto:surajvermakvs@gmail.com" class="fw-semibold">surajvermakvs@gmail.com</a>
+            </div>
         </div>
     </div>
 </div>
 
-<div class="row g-4 mb-5">
-    <!-- Data Readiness Status -->
-    <div class="col-xl-4 col-lg-12 fade-in-up" style="animation-delay: 0.1s;">
-        <h5 class="status-section-title"><i class="bi bi-activity" style="color:var(--accent)"></i> Data Readiness</h5>
-        <div class="d-flex flex-column gap-3">
-            <div class="status-card {% if has_x %}active{% else %}pending{% endif %}">
-                <div class="status-icon-wrapper">
-                    <i class="bi bi-{% if has_x %}check2-all{% else %}hourglass-split{% endif %}"></i>
-                </div>
-                <div class="status-info">
-                    <h6>Class X Master</h6>
-                    <p>{% if has_x %}Result gazette uploaded{% else %}Waiting for gazette file{% endif %}</p>
-                </div>
-                <div class="status-badge">{% if has_x %}Loaded{% else %}Pending{% endif %}</div>
-            </div>
-
-            <div class="status-card {% if has_xii %}active{% else %}pending{% endif %}">
-                <div class="status-icon-wrapper">
-                    <i class="bi bi-{% if has_xii %}check2-all{% else %}hourglass-split{% endif %}"></i>
-                </div>
-                <div class="status-info">
-                    <h6>Class XII Master</h6>
-                    <p>{% if has_xii %}Result gazette uploaded{% else %}Waiting for gazette file{% endif %}</p>
-                </div>
-                <div class="status-badge">{% if has_xii %}Loaded{% else %}Pending{% endif %}</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Quick Actions Grid -->
-    <div class="col-xl-8 col-lg-12 fade-in-up" style="animation-delay: 0.2s;">
-        <h5 class="status-section-title"><i class="bi bi-lightning-charge-fill" style="color:var(--warning)"></i> Quick
-            Actions</h5>
-        <div class="row g-3">
-            <div class="col-md-6 col-sm-6">
-                <div class="action-card upload" onclick="location.href='/upload'">
-                    <div class="action-header">
-                        <div class="action-icon"><i class="bi bi-cloud-arrow-up-fill"></i></div>
-                        <h5>Upload Data</h5>
-                    </div>
-                    <p>Upload new CBSE gazette files and parse the core results securely.</p>
-                </div>
-            </div>
-
-            <div class="col-md-6 col-sm-6">
-                <div class="action-card advanced" onclick="location.href='/advanced-analysis'">
-                    <div class="action-header">
-                        <div class="action-icon"><i class="bi bi-diagram-3-fill"></i></div>
-                        <h5>Advanced Analysis Setup</h5>
-                    </div>
-                    <p>Map subjects to teachers to unlock granular subject-wise and teacher-wise insights.</p>
-                </div>
-            </div>
-
-            {% if has_x %}
-            <div class="col-md-6 col-sm-6">
-                <div class="action-card analyze-x" onclick="location.href='/analysis/CLASS_X'">
-                    <div class="action-header">
-                        <div class="action-icon"><i class="bi bi-bar-chart-fill"></i></div>
-                        <h5>Class X Analysis</h5>
-                    </div>
-                    <p>Explore PI metrics, grades distribution, toppers, and failures breakdown.</p>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if has_xii %}
-            <div class="col-md-6 col-sm-6">
-                <div class="action-card analyze-xii" onclick="location.href='/analysis/CLASS_XII'">
-                    <div class="action-header">
-                        <div class="action-icon"><i class="bi bi-pie-chart-fill"></i></div>
-                        <h5>Class XII Analysis</h5>
-                    </div>
-                    <p>Explore PI metrics, grades, toppers, and advanced stream-wise performance.</p>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if not has_x and not has_xii %}
-            <div class="col-12 mt-2">
-                <div class="alert alert-warning border-0"
-                    style="background: rgba(245, 158, 11, 0.1); color: var(--warning); border-radius: 12px; padding: 1rem 1.5rem;">
-                    <i class="bi bi-info-circle-fill me-2"></i><strong>Almost there!</strong> Start by uploading your
-                    CBSE result gazette files to unlock the analysis tools.
-                </div>
-            </div>
-            {% endif %}
+<!-- Trust -->
+<div class="callout mt-3 fade-in-up">
+    <span class="icon-tile tile-green"><i class="bi bi-shield-lock"></i></span>
+    <div>
+        <strong>Your data never leaves your network.</strong>
+        All uploaded CBSE Text files and Excel Templates are parsed and processed entirely within your local server session.
+        <strong>No result data is stored in any database or sent to any external server.</strong>
+        Data is held in volatile in-memory session storage and is automatically cleared when the server restarts or your session expires.
+        <div class="chip-row">
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Zero server-side persistence</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>No external data transfer</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Volatile in-memory session only</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Auto-cleared on session end</span>
         </div>
     </div>
 </div>
