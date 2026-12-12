@@ -1,0 +1,398 @@
+{# Regional analysis — rendered on the Regional Office user's device from KV aggregates (core/regional.py). No student-level data exists here. #}
+{% set R = a.region %}{% set cov = a.coverage %}{% set M = a.kv_mean %}
+{% macro pct(v) %}{{ v|format_number }}%{% endmacro %}
+{% macro sgn(v) %}{% if v is none %}—{% else %}<span class="{{ 'delta-up' if v > 0 else ('delta-down' if v < 0 else 'delta-flat') }}">{{ '+' if v > 0 else '' }}{{ v|format_number }}</span>{% endif %}{% endmacro %}
+{% macro sgn_inv(v) %}{% if v is none %}—{% else %}<span class="{{ 'delta-down' if v > 0 else ('delta-up' if v < 0 else 'delta-flat') }}">{{ '+' if v > 0 else '' }}{{ v|format_number }}</span>{% endif %}{% endmacro %}
+{% macro prio(p) %}<span class="status-pill {{ {'High':'prio-high','Moderate':'prio-mod','Monitor':'prio-mon','No flag':'prio-ok'}[p] }}">{{ p }}</span>{% endmacro %}
+
+<div class="callout mb-3">
+    <span class="icon-tile tile-blue"><i class="bi bi-calendar-check"></i></span>
+    <div class="small">
+        <strong>{{ a.class_label }} · Academic year {{ (a.exam_year|int - 1) }}-{{ a.exam_year[-2:] }} (board examination {{ a.exam_year }})</strong>{% if region_name %} · Regional Office {{ region_name }}{% endif %}.
+        Every figure on this page uses only this year and class. Institutional aggregates only — no student records are held or shown.
+        {% if a.format_versions|length > 1 %}<br><i class="bi bi-exclamation-triangle text-warning me-1"></i>Files in this view use different gazette formats (CBSE-issued grades and grades derived from marks).{% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    {% for label, val, sub, icon, tile in [
+        ('KVs known', cov.total_kvs, 'From the result files stored on this device', 'bi-buildings', 'tile-blue'),
+        ('KVs with valid data', cov.with_data, cov.pct|format_number ~ '% coverage', 'bi-database-check', 'tile-green'),
+        ('KVs without data', cov.without_data, 'Not included in figures', 'bi-database-dash', 'tile-amber'),
+        ('Candidates appeared', R.appeared, R.registered ~ ' registered · ' ~ R.absent ~ ' absent', 'bi-people', 'tile-indigo')] %}
+    <div class="col-6 col-xl-3"><div class="metric-card"><span class="icon-tile lg round {{ tile }}"><i class="bi {{ icon }}"></i></span>
+        <div class="mc-body"><div class="mc-value">{{ val }}</div><div class="mc-label">{{ label }}</div><div class="mc-meta">{{ sub }}</div></div></div></div>
+    {% endfor %}
+</div>
+
+<ul class="nav nav-tabs ro-tabs mb-3" role="tablist" id="roTabs">
+    {% for id, label, icon in [('ov','Regional Overview','bi-speedometer2'), ('rk','Regional Rankings','bi-list-ol'), ('sb','Subject-wise Analysis','bi-book'), ('kv','Individual KV Analysis','bi-building'), ('cmp','Multi-KV Comparison','bi-columns-gap'), ('pr','Improvement Priorities','bi-flag'), ('tb','Supporting Tables','bi-table')] %}
+    <li class="nav-item" role="presentation"><button class="nav-link {% if loop.first %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#ro-{{ id }}" type="button" role="tab" id="tab-{{ id }}"><i class="bi {{ icon }} me-1"></i>{{ label }}</button></li>
+    {% endfor %}
+</ul>
+
+<div class="tab-content">
+<!-- ========================= OVERVIEW ========================= -->
+<div class="tab-pane fade show active" id="ro-ov" role="tabpanel">
+    {% if not a.rankings %}
+    <div class="glass-card-static empty-state"><div class="empty-icon"><i class="bi bi-inbox"></i></div><h3>No valid data for this year and class</h3><p>Upload result files on the Regional Data page.</p></div>
+    {% else %}
+    <div class="row g-3 mb-3">
+        <div class="col-xl-4"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-speedometer"></i>Performance Index</h2></div>
+            <div class="kv-row"><span class="k">Regional PI (student-weighted)</span><span class="v fs-5 fw-bold">{{ R.pi|format_number }}</span></div>
+            <div class="kv-row"><span class="k">Average of KV PIs</span><span class="v">{{ M.pi|format_number }}</span></div>
+            <div class="kv-row"><span class="k">Median KV PI</span><span class="v">{{ a.kv_median_pi|format_number }}</span></div>
+            <div class="kv-row"><span class="k">KV PI range</span><span class="v">{{ a.distribution.pi.min|format_number }} – {{ a.distribution.pi.max|format_number }}</span></div>
+            <div class="kv-row"><span class="k">Average %</span><span class="v">{{ pct(R.avg_pct) }}</span></div>
+        </section></div>
+        <div class="col-xl-4"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-patch-check"></i>Results</h2></div>
+            <div class="kv-row"><span class="k">Pass % (student-weighted)</span><span class="v fs-5 fw-bold">{{ pct(R.pass_pct) }}</span></div>
+            <div class="kv-row"><span class="k">Pass % incl. Comp</span><span class="v">{{ pct(R.pass_incl_comp_pct) }}</span></div>
+            <div class="kv-row"><span class="k">Average of KV pass %</span><span class="v">{{ pct(M.pass_pct) }}</span></div>
+            <div class="kv-row"><span class="k">Passed / Comp / E.R.</span><span class="v">{{ R.passed }} / {{ R.comp }} / {{ R.er }}</span></div>
+            <div class="kv-row"><span class="k">Comp + E.R. rate</span><span class="v">{{ pct(R.not_cleared_rate) }}</span></div>
+        </section></div>
+        <div class="col-xl-4"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-star"></i>High achievement</h2></div>
+            <div class="kv-row"><span class="k">Students ≥ 90% (Main 5) · share of appeared</span><span class="v"><span class="fs-5 fw-bold">{{ R.n90 }}</span> · {{ pct(R.p90) }}</span></div>
+            <div class="kv-row"><span class="k">Students ≥ 95% (Main 5)</span><span class="v">{{ R.n95 }} <small class="text-muted">({{ pct(R.p95) }})</small></span></div>
+            <div class="kv-row"><span class="k">Students ≥ 90% (Best 5)</span><span class="v">{{ R.n90_best5 }}</span></div>
+            <div class="kv-row"><span class="k">All-A1 students</span><span class="v">{{ R.all_a1 }}</span></div>
+            <div class="kv-row"><span class="k">KVs with any ≥ 90% student</span><span class="v">{{ a.high.kvs_with_any }} of {{ cov.with_data }}</span></div>
+        </section></div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-xl-6"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-bar-chart"></i>Grade distribution (Main 5 subject entries)</h2></div>
+            {% set gmax = a.grades.values()|max %}
+            {% for g, n in a.grades.items() %}<div class="band-row"><span>{{ g }}</span>{{ hbar(n, gmax) }}<span class="text-end">{{ n }} <small class="text-muted">{{ pct(a.grade_share[g]) }}</small></span></div>{% endfor %}
+        </section></div>
+        <div class="col-xl-6"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-distribute-vertical"></i>Students by overall percentage</h2></div>
+            {% set bmax = a.buckets.values()|max %}
+            {% for b, n in a.buckets.items() %}<div class="band-row"><span>{{ b }}</span>{{ hbar(n, bmax) }}<span class="text-end">{{ n }} <small class="text-muted">{{ pct(a.bucket_share[b]) }}</small></span></div>{% endfor %}
+            <h6 class="fw-semibold mt-3 mb-2">Gender</h6>
+            <div class="table-responsive"><table class="table table-dark-custom mb-0"><thead><tr><th></th><th class="text-center">Appeared</th><th class="text-center">Pass %</th><th class="text-center">PI</th></tr></thead>
+            <tbody>{% for c, label in [('F','Girls'), ('M','Boys')] %}{% set gg = a.gender[c] %}<tr><td>{{ label }}</td><td class="text-center">{{ gg.appeared }}</td><td class="text-center">{{ pct(gg.pass_pct) }}</td><td class="text-center">{{ gg.pi|format_number }}</td></tr>{% endfor %}</tbody></table></div>
+        </section></div>
+    </div>
+
+    {% if a.streams %}
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-signpost-split"></i>Stream-wise overview</h2></div>
+        <div class="table-responsive"><table class="table table-dark-custom mb-0"><thead><tr><th>Stream</th><th class="text-center">KVs</th><th class="text-center">Appeared</th><th class="text-center">Passed</th><th class="text-center">Comp</th><th class="text-center">E.R.</th><th class="text-center">Pass %</th><th class="text-center">PI</th></tr></thead>
+        <tbody>{% for s in a.streams %}<tr><td>{{ s.name }}</td><td class="text-center">{{ s.kvs }}</td><td class="text-center">{{ s.appeared }}</td><td class="text-center">{{ s.passed }}</td><td class="text-center">{{ s.comp }}</td><td class="text-center">{{ s.fail }}</td><td class="text-center">{{ pct(s.pass_pct) }}</td><td class="text-center">{{ s.pi|format_number }}</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+    {% endif %}
+
+    <div class="row g-3 mb-3">
+        <div class="col-xl-6"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-clipboard-data"></i>Observations</h2><span class="tag-obs">Data</span></div>
+            <ul class="obs-list">{% for o in a.insights.observations %}<li><i class="bi bi-dot text-primary"></i><span>{{ o }}</span></li>{% endfor %}</ul>
+        </section></div>
+        <div class="col-xl-6"><section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-search"></i>Patterns that may warrant academic review</h2><span class="tag-int">Interpretation</span></div>
+            {% if a.insights.review %}<ul class="obs-list">{% for o in a.insights.review %}<li><i class="bi bi-flag text-warning"></i><span>{{ o }}</span></li>{% endfor %}</ul>
+            {% else %}<p class="small text-muted mb-0">No pattern meets the review rules for this year and class.</p>{% endif %}
+            <p class="method-note mt-2 mb-0">Generated from the calculated figures using the rules listed under Supporting Tables → Method. They identify where to look; they do not explain causes.</p>
+        </section></div>
+    </div>
+    {% endif %}
+
+    {% if cov.missing %}
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-database-dash"></i>KVs without data for this year and class ({{ cov.missing|length }})</h2><a class="link" href="/ro/data">Add data</a></div>
+        <div class="small">{% for k in cov.missing %}<span class="chip me-1 mb-1">{{ k.name }} <span class="text-muted">· {{ k.kv_code }}</span></span>{% endfor %}</div>
+    </section>
+    {% endif %}
+    {% if a.excluded %}
+    <div class="alert-custom alert-error small mb-3"><strong>Excluded datasets:</strong>{% for e in a.excluded %} {{ e.name }} — {{ e.reason }}{% if not loop.last %};{% endif %}{% endfor %}</div>
+    {% endif %}
+</div>
+
+<!-- ========================= RANKINGS ========================= -->
+<div class="tab-pane fade" id="ro-rk" role="tabpanel">
+    <section class="glass-card-static">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <div class="search-field" style="min-width:240px;flex:1 1 240px"><input class="form-control" id="rkSearch" placeholder="Search KV name or School Code" autocomplete="off"></div>
+            <select class="form-select" id="rkPriority" style="width:auto"><option value="">All priorities</option><option>High</option><option>Moderate</option><option>Monitor</option><option>No flag</option></select>
+            <select class="form-select" id="rkBand" style="width:auto"><option value="">All PI bands</option>{% for b in a.distribution.pi_bands %}<option>{{ b.label }}</option>{% endfor %}</select>
+            <button class="btn btn-outline-custom btn-sm" id="rkSelectFiltered"><i class="bi bi-check2-square me-1"></i>Select all shown</button>
+            <button class="btn btn-outline-custom btn-sm" id="rkClear">Clear selection</button>
+            <button class="btn btn-outline-custom btn-sm" id="rkCsv"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+        </div>
+        <div class="matrix-wrap" style="max-height:72vh">
+            <table class="table table-dark-custom mb-0" id="rkTable">
+                <thead><tr>
+                    <th class="sticky-col"><input type="checkbox" class="form-check-input" id="rkAll" title="Select all shown" aria-label="Select all shown"></th>
+                    <th data-sort="rank" data-type="num" class="sort-header">Rank (by PI)</th>
+                    <th data-sort="name" data-type="text" class="sort-header">Kendriya Vidyalaya</th>
+                    <th data-sort="code" data-type="text" class="sort-header">School Code</th>
+                    <th data-sort="pi" data-type="num" class="sort-header text-center">PI</th>
+                    <th data-sort="dpi" data-type="num" class="sort-header text-center">PI vs region</th>
+                    <th data-sort="pass" data-type="num" class="sort-header text-center">Pass %</th>
+                    <th data-sort="clear" data-type="num" class="sort-header text-center">Pass % incl. Comp</th>
+                    <th data-sort="app" data-type="num" class="sort-header text-center">Appeared</th>
+                    <th data-sort="passed" data-type="num" class="sort-header text-center">Passed</th>
+                    <th data-sort="comp" data-type="num" class="sort-header text-center">Comp</th>
+                    <th data-sort="er" data-type="num" class="sort-header text-center">E.R.</th>
+                    <th data-sort="nc" data-type="num" class="sort-header text-center">Comp+E.R. %</th>
+                    <th data-sort="n90" data-type="num" class="sort-header text-center">≥90% (n)</th>
+                    <th data-sort="p90" data-type="num" class="sort-header text-center">≥90% (%)</th>
+                    <th data-sort="n95" data-type="num" class="sort-header text-center">≥95% (n)</th>
+                    <th data-sort="avg" data-type="num" class="sort-header text-center">Avg %</th>
+                    <th data-sort="prio" data-type="num" class="sort-header text-center">Priority</th>
+                </tr></thead>
+                <tbody>
+                {% for r in a.rankings %}
+                <tr data-kv="{{ r.kv_id }}" data-name="{{ r.name|lower }}" data-code="{{ r.kv_code|lower }}" data-priority="{{ r.priority }}" data-band="{{ r.pi_band }}"
+                    data-rank="{{ r.rank }}" data-pi="{{ r.pi }}" data-dpi="{{ r.d_pi_region }}" data-pass="{{ r.pass_pct }}" data-clear="{{ r.pass_incl_comp_pct }}" data-app="{{ r.appeared }}"
+                    data-passed="{{ r.passed }}" data-comp="{{ r.comp }}" data-er="{{ r.er }}" data-nc="{{ r.not_cleared_rate }}" data-n90="{{ r.n90 }}" data-p90="{{ r.p90 }}"
+                    data-n95="{{ r.n95 }}" data-avg="{{ r.avg_pct }}" data-prio="{{ {'High':0,'Moderate':1,'Monitor':2,'No flag':3}[r.priority] }}">
+                    <td class="sticky-col"><input type="checkbox" class="form-check-input rk-sel" value="{{ r.kv_id }}" aria-label="Select {{ r.name }}"></td>
+                    <td class="fw-bold">{{ r.rank }}</td>
+                    <td><a href="#" class="kv-open fw-semibold" data-kv="{{ r.kv_id }}">{{ r.name }}</a>{% if r.small_cohort %} <span class="badge bg-secondary" title="Fewer than {{ a.thresholds.small_cohort }} appeared">small cohort</span>{% endif %}</td>
+                    <td>{{ r.kv_code }}</td>
+                    <td class="text-center fw-semibold">{{ r.pi|format_number }}</td>
+                    <td class="text-center">{{ sgn(r.d_pi_region) }}</td>
+                    <td class="text-center">{{ pct(r.pass_pct) }}</td>
+                    <td class="text-center">{{ pct(r.pass_incl_comp_pct) }}</td>
+                    <td class="text-center">{{ r.appeared }}</td>
+                    <td class="text-center">{{ r.passed }}</td>
+                    <td class="text-center">{{ r.comp }}</td>
+                    <td class="text-center">{{ r.er }}</td>
+                    <td class="text-center">{{ pct(r.not_cleared_rate) }}</td>
+                    <td class="text-center">{{ r.n90 }}</td>
+                    <td class="text-center">{{ pct(r.p90) }}</td>
+                    <td class="text-center">{{ r.n95 }}</td>
+                    <td class="text-center">{{ pct(r.avg_pct) }}</td>
+                    <td class="text-center">{{ prio(r.priority) }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="method-note mt-2 mb-0">Rank: by PI, highest first; KVs with equal PI (to two decimals) share a rank and the next rank is skipped (1, 2, 2, 4).
+            Sorting by another column changes the order only — the rank stays the same. Pass % = passed ÷ appeared; “Pass % incl. Comp” also counts compartment, as on the KV Summary page.</p>
+    </section>
+    <div class="compare-bar" id="rkBar">
+        <div><strong id="rkCount">0</strong> KV(s) selected <span class="small text-muted ms-2">Selections are kept while you search, filter and sort.</span></div>
+        <div class="d-flex gap-2"><button class="btn btn-outline-custom btn-sm" id="rkClear2">Clear</button><button class="btn btn-primary-custom btn-sm" id="rkCompare" disabled><i class="bi bi-columns-gap me-1"></i>Compare selected</button></div>
+    </div>
+</div>
+
+<!-- ========================= SUBJECTS ========================= -->
+<div class="tab-pane fade" id="ro-sb" role="tabpanel">
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-book"></i>Subject-wise regional performance</h2><span class="small text-muted">All-subject average PI {{ a.subject_avg_pi|format_number }} · subject failure rate {{ pct(a.subject_avg_fail) }}</span></div>
+        <div class="matrix-wrap" style="max-height:60vh">
+            <table class="table table-dark-custom mb-0">
+                <thead><tr><th class="sticky-col">Subject</th><th class="text-center">KVs</th><th class="text-center">Appeared</th><th class="text-center">Regional PI</th><th class="text-center">Pass %</th><th class="text-center">Failures</th><th class="text-center">Failure rate</th><th class="text-center">Avg marks</th><th class="text-center">A1</th><th class="text-center">KV PI range</th><th class="text-center">KV PI SD</th><th class="text-center">KVs ≥ +{{ a.thresholds.subject_detail_gap|format_number }}</th><th class="text-center">KVs ≤ −{{ a.thresholds.subject_detail_gap|format_number }}</th><th class="text-center">Status</th><th></th></tr></thead>
+                <tbody>
+                {% for s in a.subjects %}
+                <tr>
+                    <td class="sticky-col">{{ s.subject }} <small class="text-muted">{{ s.code }}</small></td>
+                    <td class="text-center">{{ s.kvs }}</td><td class="text-center">{{ s.appeared }}</td>
+                    <td class="text-center fw-semibold">{{ s.pi|format_number }}</td><td class="text-center">{{ pct(s.pass_pct) }}</td>
+                    <td class="text-center">{{ s.fail }}</td><td class="text-center">{{ pct(s.fail_rate) }}</td><td class="text-center">{{ s.avg_marks|format_number }}</td>
+                    <td class="text-center">{{ s.a1 }}</td>
+                    <td class="text-center">{% if s.kv_stats.n %}{{ s.kv_stats.min|format_number }} – {{ s.kv_stats.max|format_number }}{% else %}—{% endif %}</td>
+                    <td class="text-center">{{ s.kv_stats.sd|format_number if s.kv_stats.n else '—' }}</td>
+                    <td class="text-center">{{ s.above }}</td><td class="text-center">{{ s.below }}</td>
+                    <td class="text-center">{% if s.status == 'strong' %}<span class="status-pill ok">Strong</span>{% elif s.status == 'attention' %}<span class="status-pill err">Needs attention</span>{% else %}<span class="status-pill info">Typical</span>{% endif %}</td>
+                    <td><button class="btn btn-link btn-sm p-0 subj-drill" data-code="{{ s.code }}">KVs</button></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="method-note mt-2 mb-0">Regional subject PI and pass % are student-weighted. KV PI range / SD use KVs with at least {{ a.thresholds.min_subject_n }} candidates in the subject.
+            “Strong”: PI ≥ {{ a.thresholds.strong_subject_gap|format_number }} points above the all-subject average and failure rate at or below average; “Needs attention”: PI ≥ {{ a.thresholds.strong_subject_gap|format_number }} points below the average,
+            or failure rate at least twice the regional subject failure rate (min. 3%). Only subjects with {{ a.thresholds.min_region_subject_n }}+ candidates are classified.</p>
+    </section>
+
+    {% for s in a.subjects %}
+    <section class="glass-card-static mb-3 subj-detail" id="subj-{{ s.code }}" hidden>
+        <div class="card-head"><h2><i class="bi bi-list-ol"></i>{{ s.subject }} — KVs in this subject</h2><span class="small text-muted">Benchmark PI {{ s.pi|format_number }} · pass {{ pct(s.pass_pct) }} · failure {{ pct(s.fail_rate) }}</span></div>
+        <div class="table-responsive"><table class="table table-dark-custom mb-0"><thead><tr><th>Rank</th><th>KV</th><th class="text-center">Appeared</th><th class="text-center">PI</th><th class="text-center">vs benchmark</th><th class="text-center">Pass %</th><th class="text-center">Failures</th><th class="text-center">Failure rate</th></tr></thead>
+        <tbody>{% for e in s.kv_entries %}<tr><td>{{ e.rank if e.rank else '—' }}</td><td>{{ e.name }}{% if not e.reliable %} <span class="badge bg-secondary">fewer than {{ a.thresholds.min_subject_n }}</span>{% endif %}</td><td class="text-center">{{ e.appeared }}</td><td class="text-center">{{ e.pi|format_number }}</td><td class="text-center">{{ sgn((e.pi - s.pi)|round(2)) }}</td><td class="text-center">{{ pct(e.pass_pct) }}</td><td class="text-center">{{ e.fail }}</td><td class="text-center">{{ pct(e.fail_rate) }}</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+    {% endfor %}
+
+    <section class="glass-card-static mb-3">
+        <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-grid-3x3"></i>Subject × KV matrix</h2>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Matrix metric">
+                    <button type="button" class="btn btn-outline-custom active" data-mx="pi">PI</button>
+                    <button type="button" class="btn btn-outline-custom" data-mx="pass">Pass %</button>
+                    <button type="button" class="btn btn-outline-custom" data-mx="fr">Failure rate</button>
+                    <button type="button" class="btn btn-outline-custom" data-mx="f">Failures</button>
+                    <button type="button" class="btn btn-outline-custom" data-mx="app">Appeared</button>
+                </div>
+                <button class="btn btn-outline-custom btn-sm" id="mxCsv"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+            </div>
+        </div>
+        <div class="matrix-wrap">
+            <table class="table table-dark-custom mb-0" id="mxTable">
+                <thead><tr><th class="sticky-col">Subject <span class="small text-muted" data-mx-label>(PI)</span></th><th class="text-center">Region</th>{% for r in a.rankings %}<th class="text-center kvhead" title="{{ r.name }} · School Code {{ r.kv_code }} · rank {{ r.rank }}">{{ r.name }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                {% for s in a.subjects %}
+                {% set subs = a.kv_subjects %}
+                <tr><td class="sticky-col">{{ s.subject }}</td>
+                    <td class="text-center fw-semibold"><span data-m="pi">{{ s.pi|format_number }}</span><span data-m="pass" hidden>{{ pct(s.pass_pct) }}</span><span data-m="fr" hidden>{{ pct(s.fail_rate) }}</span><span data-m="f" hidden>{{ s.fail }}</span><span data-m="app" hidden>{{ s.appeared }}</span></td>
+                    {% for r in a.rankings %}
+                    {% set cell = subs[r.kv_id|string]|selectattr('code', 'equalto', s.code)|first %}
+                    {% if cell %}
+                    {% set g = a.thresholds.subject_detail_gap %}
+                    <td class="text-center" data-hi-pi="{{ 1 if cell.reliable and cell.d_pi >= g else 0 }}" data-lo-pi="{{ 1 if cell.reliable and cell.d_pi <= -g else 0 }}"
+                        data-hi-pass="{{ 1 if cell.reliable and cell.d_pass >= 2 else 0 }}" data-lo-pass="{{ 1 if cell.reliable and cell.d_pass <= -2 else 0 }}"
+                        data-hi-fr="{{ 1 if cell.reliable and cell.d_fail_rate <= -2 else 0 }}" data-lo-fr="{{ 1 if cell.reliable and cell.d_fail_rate >= 2 else 0 }}"
+                        title="{{ r.name }} · {{ s.subject }} · {{ cell.appeared }} appeared">
+                        <span data-m="pi">{{ cell.pi|format_number }}</span><span data-m="pass" hidden>{{ pct(cell.pass_pct) }}</span><span data-m="fr" hidden>{{ pct(cell.fail_rate) }}</span><span data-m="f" hidden>{{ cell.fail }}</span><span data-m="app" hidden>{{ cell.appeared }}</span></td>
+                    {% else %}<td class="text-center cell-na" title="Not offered / no candidates">—</td>{% endif %}
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="method-note mt-2 mb-0">Columns follow the rank. Shaded cells differ from the subject’s regional benchmark (PI ±{{ a.thresholds.subject_detail_gap|format_number }} points; pass % and failure rate ±2 points) for KVs with at least {{ a.thresholds.min_subject_n }} candidates. “—” = subject not offered.</p>
+    </section>
+</div>
+
+<!-- ========================= KV ANALYSIS ========================= -->
+<div class="tab-pane fade" id="ro-kv" role="tabpanel">
+    <section class="glass-card-static mb-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-8"><label class="form-label-custom" for="kvPick">Kendriya Vidyalaya</label>
+                <select class="form-select" id="kvPick"><option value="">Choose a KV…</option>{% for r in a.rankings|sort(attribute='name') %}<option value="{{ r.kv_id }}">{{ r.name }} · School Code {{ r.kv_code }} · rank {{ r.rank }}</option>{% endfor %}</select></div>
+            <div class="col-md-4 small text-muted">Institutional aggregates only. Click a KV name in Regional Rankings to open it here.</div>
+        </div>
+    </section>
+    <div id="kvDetail"></div>
+</div>
+
+<!-- ========================= COMPARE ========================= -->
+<div class="tab-pane fade" id="ro-cmp" role="tabpanel">
+    <div id="cmpResult"><div class="glass-card-static empty-state"><div class="empty-icon"><i class="bi bi-columns-gap"></i></div><h3>Select KVs to compare</h3>
+        <p>Tick any number of KVs in <a href="#" data-goto="rk">Regional Rankings</a> — two, fifteen, forty or all — then choose “Compare selected”.</p>
+        <button class="btn btn-outline-custom btn-sm" id="cmpAll"><i class="bi bi-check2-all me-1"></i>Compare all {{ a.rankings|length }} KVs</button></div></div>
+</div>
+
+<!-- ========================= PRIORITIES ========================= -->
+<div class="tab-pane fade" id="ro-pr" role="tabpanel">
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-flag"></i>Academic improvement priorities</h2><span class="tag-int">Transparent rules</span></div>
+        <div class="row g-3 small mb-3">
+            <div class="col-lg-7">
+                <strong>Indicators flagged against the student-weighted regional benchmark:</strong>
+                <ol class="mb-1">
+                    <li>PI at least {{ a.thresholds.pi_gap|format_number }} points below the regional PI ({{ R.pi|format_number }}).</li>
+                    <li>Pass % at least {{ a.thresholds.pass_gap|format_number }} points below the regional {{ pct(R.pass_pct) }}.</li>
+                    <li>Compartment + E.R. rate at least {{ a.thresholds.nc_gap|format_number }} points above the regional {{ pct(R.not_cleared_rate) }}.</li>
+                    <li>Share of students ≥ 90% at least {{ a.thresholds.ha_gap|format_number }} points below the regional {{ pct(R.p90) }}.</li>
+                    <li>Subject weakness: two or more subjects ≥ {{ a.thresholds.subject_weak_gap|format_number }} PI points below their regional subject benchmark (min. {{ a.thresholds.min_subject_n }} candidates), or any subject failure rate ≥ {{ a.thresholds.subject_fail_flag|format_number }}% with at least 3 failures.</li>
+                </ol>
+                <strong>Priority:</strong> High = 3 or more indicators · Moderate = 2 · Monitor = 1 · No flag = none. No institution is placed in High or Moderate on a single metric.
+            </div>
+            <div class="col-lg-5">
+                <strong>Performance position score (0–100)</strong> orders KVs within a priority group. It is the weighted average of each KV’s percentile position in the region:
+                PI {{ (a.thresholds.weights.pi * 100)|int }}%, pass % {{ (a.thresholds.weights.pass_pct * 100)|int }}%, comp + E.R. rate (lower is better) {{ (a.thresholds.weights.not_cleared_rate * 100)|int }}%,
+                share ≥ 90% {{ (a.thresholds.weights.p90 * 100)|int }}%, share of weak subjects (lower is better) {{ (a.thresholds.weights.weak_share * 100)|int }}%. 100 = best position on every indicator.
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-dark-custom mb-0">
+                <thead><tr><th>Priority</th><th>KV</th><th class="text-center">Rank (by PI)</th><th class="text-center">Position score</th><th>Indicators below benchmark</th><th class="text-center">Percentiles (PI / pass / comp+E.R. / ≥90% / subjects)</th></tr></thead>
+                <tbody>
+                {% for r in a.priorities %}
+                <tr><td>{{ prio(r.priority) }}</td><td><a href="#" class="kv-open" data-kv="{{ r.kv_id }}">{{ r.name }}</a>{% if r.small_cohort %} <span class="badge bg-secondary">small cohort</span>{% endif %}</td>
+                    <td class="text-center">{{ r.rank }}</td><td class="text-center fw-semibold">{{ r.composite|format_number }}</td>
+                    <td class="small">{% if r.flags %}<ul class="mb-0 ps-3">{% for f in r.flags %}<li>{{ f }}</li>{% endfor %}</ul>{% else %}<span class="text-muted">None</span>{% endif %}</td>
+                    <td class="text-center small">{{ r.percentiles.pi|format_number }} / {{ r.percentiles.pass_pct|format_number }} / {{ r.percentiles.not_cleared_rate|format_number }} / {{ r.percentiles.p90|format_number }} / {{ r.percentiles.weak_share|format_number }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<!-- ========================= SUPPORTING TABLES ========================= -->
+<div class="tab-pane fade" id="ro-tb" role="tabpanel">
+    {% set D = a.distribution %}
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-distribute-horizontal"></i>Institutional performance distribution</h2></div>
+        <div class="table-responsive mb-3"><table class="table table-dark-custom mb-0"><thead><tr><th>Indicator (across KVs)</th><th class="text-center">KVs</th><th class="text-center">Mean</th><th class="text-center">Median</th><th class="text-center">SD</th><th class="text-center">Min</th><th class="text-center">Q1</th><th class="text-center">Q3</th><th class="text-center">Max</th><th class="text-center">Regional (weighted)</th></tr></thead>
+        <tbody>{% for key, label, reg in [('pi','PI', R.pi), ('pass_pct','Pass %', R.pass_pct), ('not_cleared_rate','Comp + E.R. rate %', R.not_cleared_rate), ('p90','Share ≥ 90%', R.p90), ('appeared','Appeared', R.appeared)] %}{% set st = D[key] %}
+        <tr><td>{{ label }}</td><td class="text-center">{{ st.n }}</td><td class="text-center">{{ st.mean|format_number }}</td><td class="text-center">{{ st.median|format_number }}</td><td class="text-center">{{ st.sd|format_number }}</td><td class="text-center">{{ st['min']|format_number }}</td><td class="text-center">{{ st.q1|format_number if st.q1 is defined else '—' }}</td><td class="text-center">{{ st.q3|format_number if st.q3 is defined else '—' }}</td><td class="text-center">{{ st['max']|format_number }}</td><td class="text-center">{{ reg|format_number if key != 'appeared' else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+        <div class="row g-3">
+            {% for title, bands in [('PI bands', D.pi_bands), ('Pass % bands', D.pass_bands), ('Comp + E.R. rate bands', D.nc_bands), ('Share ≥ 90% bands', D.ha_bands)] %}
+            <div class="col-md-6 col-xxl-3"><h6 class="fw-semibold">{{ title }}</h6>
+                {% set mx = bands|map(attribute='count')|max %}
+                {% for b in bands %}<div class="band-row" title="{{ b.kvs|join(', ') }}"><span class="small">{{ b.label }}</span>{{ hbar(b.count, mx) }}<span class="text-end">{{ b.count }}</span></div>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <h6 class="fw-semibold mt-3">Performance clusters (relative to the regional PI and pass %)</h6>
+        <div class="row g-2">{% for c in D.clusters %}<div class="col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100"><div class="fw-semibold small">{{ c.label }} · {{ c.kvs|length }}</div><div class="small text-muted">{{ c.kvs|join(', ') or '—' }}</div></div></div>{% endfor %}</div>
+        {% if D.outliers %}<h6 class="fw-semibold mt-3">Unusually high or low values (outside 1.5 × IQR)</h6>
+        <ul class="small mb-0">{% for o in D.outliers %}<li>{{ o.name }} — {{ o.metric }} {{ o.value|format_number }} ({{ o.direction }}; fence {{ o.fence|format_number }})</li>{% endfor %}</ul>
+        {% else %}<p class="small text-muted mt-2 mb-0">No statistical outliers{% if a.rankings|length < 5 %} (needs at least 5 KVs){% endif %}.</p>{% endif %}
+    </section>
+
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-star"></i>High-achievement analysis</h2></div>
+        <div class="row g-3">
+            <div class="col-xl-6">
+                {{ scatter(a.high.scatter, 'KV PI', 'Share of students ≥ 90% (%)', aria='KV PI against share of students scoring 90% or more') }}
+                <p class="small mb-0">{% if a.high.correlation_pi_p90 is not none %}Correlation between KV PI and share ≥ 90%: <strong>r = {{ a.high.correlation_pi_p90 }}</strong>. {% endif %}
+                    The three KVs with the most ≥ 90% students account for {{ pct(a.high.top3_share) }} of the region’s ≥ 90% students while having {{ pct(a.high.top3_appeared_share) }} of appeared candidates.
+                    Counts favour large KVs; compare institutions by share (%).</p>
+            </div>
+            <div class="col-xl-6">
+                <div class="table-responsive" style="max-height:420px"><table class="table table-dark-custom mb-0"><thead><tr><th>KV</th><th class="text-center">Appeared</th><th class="text-center">≥90% n</th><th class="text-center">≥90% %</th><th class="text-center">≥95% n</th><th class="text-center">≥95% %</th><th class="text-center">Top %</th></tr></thead>
+                <tbody>{% for r in a.rankings|sort(attribute='p90', reverse=True) %}<tr><td>{{ r.name }}</td><td class="text-center">{{ r.appeared }}</td><td class="text-center">{{ r.n90 }}</td><td class="text-center">{{ pct(r.p90) }}</td><td class="text-center">{{ r.n95 }}</td><td class="text-center">{{ pct(r.p95) }}</td><td class="text-center">{{ pct(r.top_pct) }}</td></tr>{% endfor %}</tbody></table></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-exclamation-triangle"></i>Failure and academic improvement analysis</h2></div>
+        <p class="small text-muted">A large failure count can simply reflect a large KV. Rates (failures ÷ appeared) are used for comparison; counts are shown for context.</p>
+        <div class="row g-3">
+            <div class="col-xl-6"><h6 class="fw-semibold">KVs by compartment + E.R. rate</h6>
+                <div class="table-responsive" style="max-height:420px"><table class="table table-dark-custom mb-0"><thead><tr><th>KV</th><th class="text-center">Appeared</th><th class="text-center">Comp</th><th class="text-center">E.R.</th><th class="text-center">Rate</th><th class="text-center">vs region</th></tr></thead>
+                <tbody>{% for r in a.failures.by_rate %}<tr><td>{{ r.name }}</td><td class="text-center">{{ r.appeared }}</td><td class="text-center">{{ r.comp }}</td><td class="text-center">{{ r.er }}</td><td class="text-center">{{ pct(r.not_cleared_rate) }}</td><td class="text-center">{{ sgn_inv(r.d_nc_region) }}</td></tr>{% endfor %}</tbody></table></div>
+            </div>
+            <div class="col-xl-6"><h6 class="fw-semibold">Subject failures across the region</h6>
+                <div class="table-responsive"><table class="table table-dark-custom mb-2"><thead><tr><th>Subject (by count)</th><th class="text-center">Failures</th><th class="text-center">Rate</th><th class="text-center">KVs</th></tr></thead>
+                <tbody>{% for s in a.failures.subjects_by_count %}<tr><td>{{ s.subject }}</td><td class="text-center">{{ s.fail }}</td><td class="text-center">{{ pct(s.fail_rate) }}</td><td class="text-center">{{ s.kvs }}</td></tr>{% else %}<tr><td colspan="4" class="text-muted text-center">No subject failures.</td></tr>{% endfor %}</tbody></table></div>
+                <div class="kv-row"><span class="k">Students failing 1 / 2 / 3+ subjects (Comp &amp; E.R.)</span><span class="v">{{ a.failures.concentration['1'] }} / {{ a.failures.concentration['2'] }} / {{ a.failures.concentration['3+'] }}</span></div>
+            </div>
+        </div>
+        <h6 class="fw-semibold mt-3">KVs with concentrated subject-level difficulties</h6>
+        {% if a.failures.concentrated %}
+        <div class="table-responsive"><table class="table table-dark-custom mb-0"><thead><tr><th>KV</th><th>Subject</th><th class="text-center">Failures</th><th class="text-center">Rate</th><th class="text-center">Regional rate</th><th class="text-center">Share of KV's failures</th><th>Criterion</th></tr></thead>
+        <tbody>{% for c in a.failures.concentrated %}<tr><td>{{ c.name }}</td><td>{{ c.subject }}</td><td class="text-center">{{ c.fail }} / {{ c.appeared }}</td><td class="text-center">{{ pct(c.fail_rate) }}</td><td class="text-center">{{ pct(c.bench_fail_rate) }}</td><td class="text-center">{{ pct(c.share) }}</td><td class="small">{{ c.reason }}</td></tr>{% endfor %}</tbody></table></div>
+        {% else %}<p class="small text-muted mb-0">None (failure rate ≥ {{ a.thresholds.concentrated_fail_rate|format_number }}% with 3+ failures, or one subject holding ≥ 50% of a KV’s subject failures).</p>{% endif %}
+    </section>
+
+    <section class="glass-card-static mb-3">
+        <div class="card-head"><h2><i class="bi bi-rulers"></i>Benchmarks and method</h2></div>
+        <ul class="small mb-0">
+            <li><strong>Student-weighted regional benchmark</strong>: computed from pooled counts of all KVs with data (region treated as one school). PI = sum of PI of students with PI &gt; 0 ÷ number of such students — the same definition as the KV Summary page.</li>
+            <li><strong>Average KV performance</strong>: simple mean of KV values; every KV counts once regardless of size.</li>
+            <li><strong>Subject benchmark</strong>: subject PI = Σ grade points ÷ (Σ graded entries × 8) × 100 over all KVs offering the subject; pass % and failure rate are student-weighted.</li>
+            <li><strong>Pass %</strong> = passed ÷ appeared; <strong>pass % incl. Comp</strong> also counts compartment, as on the KV Summary page. <strong>PI</strong> = N×W ÷ (main-5 grades × 8) × 100, pooled over all KVs. Failure (E.R.) includes UFM cases, as in the existing analysis.</li>
+            <li><strong>High achievement</strong>: Main-5 total ≥ 450 (90%) or ≥ 475 (95%) out of 500, the same rule as the 90%+ Achievers page.</li>
+            <li>Only datasets for the selected academic year and class, for KVs mapped to your Regional Office, are included. Each KV is one entity; no student records are used here.</li>
+        </ul>
+        <h6 class="fw-semibold mt-3">Datasets in this view</h6>
+        <div class="table-responsive"><table class="table table-dark-custom mb-0"><thead><tr><th>KV</th><th>CBSE School Code</th><th>File</th></tr></thead>
+        <tbody>{% for r in a.rankings|sort(attribute='name') %}<tr><td>{{ r.name }}</td><td>{{ r.school_code or r.kv_code }}</td><td class="small">{{ r.file_name }}</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+</div>
+</div>

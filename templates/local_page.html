@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+{# This page is rendered on the user's device from locally stored data. #}
+<div id="localPageRoot" data-local-page="1">
+    <div class="local-loader glass-card-static fade-in-up" role="status" aria-live="polite">
+        <div class="spinner-border text-primary" aria-hidden="true"></div>
+        <div class="min-w-0">
+            <div class="ll-title">Preparing analysis on your device…</div>
+            <div class="ll-stage" id="localLoaderStage">Reading your locally stored results</div>
+            <div class="ll-note"><i class="bi bi-shield-lock"></i>Your result data is processed locally on your device and is never uploaded to our servers.</div>
+        </div>
+    </div>
+    <noscript>
+        <div class="alert-custom alert-error mt-3">JavaScript must be enabled: result files are analysed inside your browser.</div>
+    </noscript>
+</div>
+{% endblock %}

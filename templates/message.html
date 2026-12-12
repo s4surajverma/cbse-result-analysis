@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="glass-card-static empty-state fade-in-up">
+    <div class="empty-icon"><i class="bi {{ icon or 'bi-info-circle' }}"></i></div>
+    <h3>{{ page_title }}</h3>
+    <p>{{ message }}</p>
+    <div class="d-flex gap-2 justify-content-center flex-wrap mt-2">
+        <a href="/" class="btn btn-outline-custom"><i class="bi bi-house me-1"></i>Home</a>
+        {% if not request.state.user %}<a href="/login" class="btn btn-primary-custom"><i class="bi bi-box-arrow-in-right me-1"></i>Login</a>{% endif %}
+    </div>
+</div>
+{% endblock %}

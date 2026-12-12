@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+
+{% macro err(field) %}{% if errors.get(field) %}<div class="field-error">{{ errors[field] }}</div>{% endif %}{% endmacro %}
+
+{% macro common_fields(prefix) %}
+<div class="row g-3">
+    <div class="col-md-6">
+        <label class="form-label-custom" for="{{ prefix }}Name">Name of registering person</label>
+        <input class="form-control" id="{{ prefix }}Name" name="name" value="{{ form.get('name', '') }}" required maxlength="150" autocomplete="name">
+        {{ err('name') }}
+    </div>
+    <div class="col-md-6">
+        <label class="form-label-custom" for="{{ prefix }}Desig">Designation</label>
+        <input class="form-control" id="{{ prefix }}Desig" name="designation" value="{{ form.get('designation', '') }}" required maxlength="150">
+        {{ err('designation') }}
+    </div>
+    <div class="col-md-6">
+        <label class="form-label-custom" for="{{ prefix }}Mobile">Mobile number</label>
+        <input class="form-control" id="{{ prefix }}Mobile" name="mobile" value="{{ form.get('mobile', '') }}" required inputmode="tel" maxlength="15" autocomplete="tel">
+        {{ err('mobile') }}
+    </div>
+    <div class="col-md-6">
+        <label class="form-label-custom" for="{{ prefix }}Email">Work e-mail address</label>
+        <input class="form-control" id="{{ prefix }}Email" name="email" type="email" value="{{ form.get('email', '') }}" required maxlength="254" autocomplete="email">
+        {{ err('email') }}
+    </div>
+    <div class="col-md-6">
+        <label class="form-label-custom" for="{{ prefix }}Pw">Password</label>
+        <input class="form-control" id="{{ prefix }}Pw" name="password" type="password" required minlength="8" autocomplete="new-password">
+        {{ err('password') }}
+    </div>
+    <div class="col-md-6">
+        <label class="form-label-custom" for="{{ prefix }}Pw2">Confirm password</label>
+        <input class="form-control" id="{{ prefix }}Pw2" name="password_confirm" type="password" required minlength="8" autocomplete="new-password">
+        {{ err('password_confirm') }}
+    </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-person-plus"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Register</h1>
+            <p class="page-hero-subtitle">Kendriya Vidyalaya and Regional Office accounts &middot; activated after Superadmin approval</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <a href="/login" class="btn btn-outline-custom btn-sm"><i class="bi bi-box-arrow-in-right me-1"></i>Login</a>
+    </div>
+</header>
+
+{% if submitted %}
+<div class="glass-card-static auth-card wide empty-state fade-in-up">
+    <div class="empty-icon"><i class="bi bi-hourglass-split"></i></div>
+    <h3>Registration submitted</h3>
+    <p>Your account is <strong>pending approval</strong>. The Superadmin will verify your details. You can log in once the account is approved.</p>
+    <a href="/login?registered=1" class="btn btn-primary-custom mt-2">Go to Login</a>
+</div>
+{% else %}
+<div class="glass-card-static auth-card wide fade-in-up">
+    {% if errors.get('form') %}<div class="alert-custom alert-error mb-3">{{ errors['form'] }}</div>{% endif %}
+    {% if errors and not errors.get('form') %}<div class="alert-custom alert-error mb-3"><i class="bi bi-exclamation-triangle me-2"></i>Please correct the highlighted fields.</div>{% endif %}
+
+    <ul class="nav nav-pills mb-4" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link {% if tab == 'kv' %}active{% endif %}" data-bs-toggle="pill" data-bs-target="#regKv" type="button" role="tab" aria-selected="{{ 'true' if tab == 'kv' else 'false' }}"><i class="bi bi-building me-1"></i>Kendriya Vidyalaya</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link {% if tab == 'ro' %}active{% endif %}" data-bs-toggle="pill" data-bs-target="#regRo" type="button" role="tab" aria-selected="{{ 'true' if tab == 'ro' else 'false' }}"><i class="bi bi-diagram-3 me-1"></i>Regional Office</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- KV registration -->
+        <div class="tab-pane fade {% if tab == 'kv' %}show active{% endif %}" id="regKv" role="tabpanel">
+            <form method="post" action="/register" novalidate id="kvRegForm">
+                <input type="hidden" name="role" value="KV">
+                {{ common_fields('kv') }}
+                <hr class="my-4">
+                <h6 class="fw-semibold mb-1">Kendriya Vidyalaya</h6>
+                <p class="small text-muted">Your <strong>registered KV Code</strong> is the KVS code of your Vidyalaya. It is different from the
+                    <strong>CBSE School Code</strong> printed in result files.</p>
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label-custom" for="kvRegion">Mapped Regional Office</label>
+                        <select class="form-select" id="kvRegion" name="region_id">
+                            <option value="">Select Regional Office…</option>
+                            {% for r in regions %}<option value="{{ r.id }}" {% if form.get('region_id') == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                        </select>
+                        {{ err('region_id') }}
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label-custom" for="kvSearch">Kendriya Vidyalaya</label>
+                        <input class="form-control" id="kvSearch" placeholder="Search by name or KV Code" autocomplete="off">
+                        <div class="kv-picker-list mt-1" id="kvPickerList"><div class="p-2 small text-muted">Select a Regional Office to list its Vidyalayas.</div></div>
+                        <input type="hidden" name="kv_id" id="kvId" value="{{ form.get('kv_id', '') }}">
+                        <div class="small mt-1" id="kvSelected"></div>
+                        {{ err('kv') }}
+                    </div>
+                </div>
+                <div class="form-check mt-3">
+                    <input class="form-check-input" type="checkbox" id="kvNotListed" {% if form.get('claimed_kv_name') %}checked{% endif %}>
+                    <label class="form-check-label small" for="kvNotListed">My Vidyalaya is not listed — enter its details for verification</label>
+                </div>
+                <div class="row g-3 mt-1" id="kvManual" {% if not form.get('claimed_kv_name') %}hidden{% endif %}>
+                    <div class="col-md-8">
+                        <label class="form-label-custom" for="kvClaimName">Name of Kendriya Vidyalaya</label>
+                        <input class="form-control" id="kvClaimName" name="claimed_kv_name" value="{{ form.get('claimed_kv_name', '') }}" maxlength="255">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-custom" for="kvClaimCode">Registered KV Code</label>
+                        <input class="form-control" id="kvClaimCode" name="claimed_kv_code" value="{{ form.get('claimed_kv_code', '') }}" maxlength="20">
+                        {{ err('claimed_kv_code') }}
+                    </div>
+                </div>
+                <button class="btn btn-primary-custom w-100 mt-4" type="submit"><i class="bi bi-send me-1"></i>Submit KV registration</button>
+            </form>
+        </div>
+
+        <!-- RO registration -->
+        <div class="tab-pane fade {% if tab == 'ro' %}show active{% endif %}" id="regRo" role="tabpanel">
+            <form method="post" action="/register" novalidate>
+                <input type="hidden" name="role" value="RO">
+                {{ common_fields('ro') }}
+                <hr class="my-4">
+                <h6 class="fw-semibold mb-1">Regional Office</h6>
+                <p class="small text-muted">Regional Office accounts see institutional and regional aggregates, plus the honours lists (90% and above, all-A1, subject toppers) — never full student-level records.</p>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label-custom" for="roRegion">Regional Office</label>
+                        <select class="form-select" id="roRegion" name="region_id">
+                            <option value="">Select…</option>
+                            {% for r in regions %}<option value="{{ r.id }}" {% if form.get('region_id') == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                        </select>
+                        {{ err('region_id') }}
+                    </div>
+                </div>
+                <button class="btn btn-primary-custom w-100 mt-4" type="submit"><i class="bi bi-send me-1"></i>Submit Regional Office registration</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    var region = document.getElementById('kvRegion'), search = document.getElementById('kvSearch');
+    var list = document.getElementById('kvPickerList'), kvId = document.getElementById('kvId');
+    var selected = document.getElementById('kvSelected'), notListed = document.getElementById('kvNotListed');
+    var manual = document.getElementById('kvManual');
+    if (!region) return;
+    var kvs = [];
+    function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+    function draw() {
+        var q = (search.value || '').toLowerCase().trim();
+        var rows = kvs.filter(function (k) { return !q || k.name.toLowerCase().indexOf(q) >= 0 || k.kv_code.toLowerCase().indexOf(q) >= 0; });
+        if (!region.value) { list.innerHTML = '<div class="p-2 small text-muted">Select a Regional Office to list its Vidyalayas.</div>'; return; }
+        if (!rows.length) { list.innerHTML = '<div class="p-2 small text-muted">No matching Vidyalaya. If yours is missing, tick “not listed” below.</div>'; return; }
+        list.innerHTML = rows.slice(0, 300).map(function (k) {
+            return '<button type="button" data-id="' + k.id + '" class="' + (String(k.id) === kvId.value ? 'active' : '') + '">' +
+                esc(k.name) + '<span class="code">KV Code ' + esc(k.kv_code) + '</span></button>';
+        }).join('');
+    }
+    function showSel() {
+        var k = kvs.find(function (x) { return String(x.id) === kvId.value; });
+        selected.innerHTML = k ? '<i class="bi bi-check-circle-fill text-success me-1"></i>Selected: <strong>' + esc(k.name) +
+            '</strong> · Registered KV Code <strong>' + esc(k.kv_code) + '</strong>' : '';
+    }
+    function load() {
+        kvs = [];
+        if (!region.value) { draw(); return; }
+        fetch('/api/public/kvs?region_id=' + encodeURIComponent(region.value)).then(function (r) { return r.json(); })
+            .then(function (d) { kvs = d || []; draw(); showSel(); }).catch(function () { list.innerHTML = '<div class="p-2 small text-danger">Could not load the list.</div>'; });
+    }
+    region.addEventListener('change', function () { kvId.value = ''; showSel(); load(); });
+    search.addEventListener('input', draw);
+    list.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-id]');
+        if (!b) return;
+        kvId.value = b.getAttribute('data-id');
+        notListed.checked = false; manual.hidden = true;
+        draw(); showSel();
+    });
+    notListed.addEventListener('change', function () {
+        manual.hidden = !notListed.checked;
+        if (notListed.checked) { kvId.value = ''; showSel(); draw(); }
+    });
+    document.getElementById('kvRegForm').addEventListener('submit', function () {
+        if (!notListed.checked) { document.getElementById('kvClaimName').value = ''; document.getElementById('kvClaimCode').value = ''; }
+    });
+    load();
+})();
+</script>
+{% endblock %}

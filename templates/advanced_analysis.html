@@ -813,7 +813,7 @@ async function downloadTemplate(type) {
     let url = '';
     if (type === 'student') url = '/api/advanced-analysis/students/template';
     else if (type === 'mapping') url = `/api/advanced-analysis/mapping/template/${selectedClassLevel}`;
-    window.location.href = url;
+    KVSLocal.download(url);
 }
 
 async function uploadFile(type) {

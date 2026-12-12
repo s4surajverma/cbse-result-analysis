@@ -1,0 +1,329 @@
+{# Historical comparison — rendered on the user's device (core/historical.py). #}
+{% macro delta(v, good=None, kind='num', invert=False) -%}
+{%- if v is none -%}<span class="delta-flat">—</span>
+{%- else -%}
+{%- set positive = (v > 0) != invert -%}
+<span class="{{ 'delta-flat' if v == 0 else ('delta-up' if positive else 'delta-down') }}">{{ '+' if v > 0 else '' }}{{ v|format_number }}{% if kind == 'pct' %}<small> pts</small>{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}
+{% macro trend_icon(t) -%}
+{%- if t == 'rising' %}<i class="bi bi-arrow-up-right" title="Rising every year"></i>{% elif t == 'falling' %}<i class="bi bi-arrow-down-right" title="Falling every year"></i>{% elif t == 'mixed' %}<i class="bi bi-arrow-left-right" title="Mixed"></i>{% elif t == 'flat' %}<i class="bi bi-dash" title="Unchanged"></i>{% else %}—{% endif -%}
+{%- endmacro %}
+{% macro n(v) %}{{ v|format_number if v is not none else '—' }}{% endmacro %}
+{% set GRADE_COLORS = {'A1': '#15803d', 'A2': '#22c55e', 'B1': '#84cc16', 'B2': '#a3e635', 'C1': '#facc15', 'C2': '#f59e0b', 'D1': '#f97316', 'D2': '#ef4444', 'E': '#991b1b'} %}
+{% macro grade_bar(grades) -%}
+{%- set tot = grades.values()|sum -%}
+<div class="mini-bars" role="img" aria-label="Grade distribution">{% for g in c.grade_keys %}{% if grades[g] and tot %}<span style="width:{{ (grades[g] * 100 / tot)|round(2) }}%;background:{{ GRADE_COLORS[g] }}" title="{{ g }}: {{ grades[g] }} ({{ (grades[g] * 100 / tot)|round(1) }}%)"></span>{% endif %}{% endfor %}</div>
+{%- endmacro %}
+{% set last = c.years[-1] %}{% set prev = c.years[-2] if c.years|length > 1 else c.years[0] %}
+{% set multi = c.years|length > 1 %}
+
+<div class="callout mb-3 fade-in-up">
+    <span class="icon-tile tile-blue"><i class="bi bi-people"></i></span>
+    <div class="small">
+        <strong>{{ kv_name }} · {{ class_label }} · {{ c.labels|join(', ') }}</strong> ({{ 'Main 5 subjects' if calc_mode == 'main_5' else 'Best 5 subjects' }}{% if c.grouped %}; related subjects grouped{% endif %}).
+        Each academic year is an <strong>independent student cohort</strong>. Years are compared through their aggregate results only —
+        students are never matched across years, even if roll numbers repeat.
+        {% if c.mixed_grading %}<br><i class="bi bi-exclamation-triangle text-warning me-1"></i>The selected years use different gazette formats: in marks-only files (2026 format)
+        grades are derived from marks using the KVS clarification table, while earlier files carry CBSE-issued grades. Read PI changes across these years with this in mind.{% endif %}
+        {% if c.suggest_group %}<br><i class="bi bi-lightbulb text-warning me-1"></i>Subject codes changed between the selected years ({{ c.changed_codes|join(', ') }}).
+        Tick <strong>Group related subjects</strong> above to follow, for example, English 184 → 101 as one line.{% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    {% for key, label, icon, tile, kind in [('pi','Performance Index','bi-speedometer','tile-indigo','num'), ('pass_pct','Pass %','bi-patch-check','tile-green','pct'), ('appeared','Appeared','bi-people','tile-blue','count'), ('n90','Students ≥ 90%','bi-star','tile-amber','count')] %}
+    <div class="col-6 col-xl-3">
+        <div class="metric-card">
+            <span class="icon-tile lg round {{ tile }}"><i class="bi {{ icon }}"></i></span>
+            <div class="mc-body">
+                <div class="mc-value">{{ last[key]|format_number }}{{ '%' if kind == 'pct' else '' }}</div>
+                <div class="mc-label">{{ label }} · {{ last.exam_year }}</div>
+                <div class="mc-meta">{% if multi %}{{ delta((last[key] - prev[key])|round(2), kind=kind) }} vs {{ prev.exam_year }}{% else %}&nbsp;{% endif %}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="report-layout">
+<nav class="report-nav" aria-label="Comparison sections">
+    {% set items = [('ov', 'Overview & trends', ''), ('kvs', 'Year-wise result tables', 'A · B · C · D'), ('sb', 'Subject-wise comparison', c.subjects|length ~ ' subjects'), ('fl', 'Failures & toppers', ''), ('in', 'Observations & focus', '')] %}
+    {% if c.stream_bgt %}{% set items = items[:3] + [('st', 'Stream-wise', c.stream_bgt|length ~ ' streams')] + items[3:] %}{% endif %}
+    {% for id, label, tag in items %}
+    <button type="button" class="report-nav-item {% if loop.first %}active{% endif %}" data-hsec="{{ id }}"><span>{{ label }}</span>{% if tag %}<small>{{ tag }}</small>{% endif %}</button>
+    {% endfor %}
+</nav>
+<div class="report-body min-w-0">
+
+<!-- ============================== OVERVIEW ============================== -->
+<div data-hpane="ov">
+<div class="row g-3 mb-3">
+    <div class="col-xxl-6">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-graph-up"></i>PI and pass % trend</h2></div>
+            {{ line_chart(c.labels, [{'name': 'PI', 'values': c.years|map(attribute='pi')|list}, {'name': 'Pass %', 'values': c.years|map(attribute='pass_pct')|list}, {'name': 'Average %', 'values': c.years|map(attribute='avg_pct')|list}], aria='PI, pass percentage and average percentage by year') }}
+        </section>
+    </div>
+    <div class="col-xxl-6">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-star"></i>High achievement and failures</h2></div>
+            {{ line_chart(c.labels, [{'name': '≥ 90% (Main 5)', 'values': c.years|map(attribute='n90')|list}, {'name': '≥ 95% (Main 5)', 'values': c.years|map(attribute='n95')|list}, {'name': 'Compartment', 'values': c.years|map(attribute='comp')|list}, {'name': 'Essential Repeat', 'values': c.years|map(attribute='er')|list}], y_floor=0, aria='High achievers and failures by year') }}
+        </section>
+    </div>
+</div>
+
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-table"></i>Year-by-year results</h2><span class="small text-muted">Δ = latest year minus comparison year</span></div>
+    <div class="table-responsive">
+        <table class="table table-dark-custom mb-0">
+            <thead><tr><th>Metric</th>{% for l in c.labels %}<th class="text-center">{{ l }}</th>{% endfor %}{% if multi %}<th class="text-center">Δ vs {{ prev.exam_year }}</th><th class="text-center">Δ vs {{ c.labels[0] }}</th><th class="text-center">Trend</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for m in c.overview %}
+            <tr>
+                <td>{{ m.label }}</td>
+                {% for v in m['values'] %}<td class="text-center">{{ v|format_number }}{{ '%' if m.kind == 'pct' else '' }}</td>{% endfor %}
+                {% if multi %}
+                {% set inv = m.key in ['comp','er','er_rate'] %}
+                <td class="text-center">{% if m.key in ['registered','appeared'] %}{{ '+' if m.d_prev and m.d_prev > 0 else '' }}{{ m.d_prev|format_number }}{% else %}{{ delta(m.d_prev, kind=m.kind, invert=inv) }}{% endif %}</td>
+                <td class="text-center">{% if m.key in ['registered','appeared'] %}{{ '+' if m.d_first and m.d_first > 0 else '' }}{{ m.d_first|format_number }}{% else %}{{ delta(m.d_first, kind=m.kind, invert=inv) }}{% endif %}</td>
+                <td class="text-center">{{ trend_icon(m.trend) }}</td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if c.yoy %}
+    <h6 class="fw-semibold mt-4 mb-2">Year-to-year changes</h6>
+    <div class="table-responsive">
+        <table class="table table-dark-custom mb-0">
+            <thead><tr><th>Period</th><th class="text-center">Δ PI</th><th class="text-center">Δ Pass %</th><th class="text-center">Δ Appeared</th><th class="text-center">Δ ≥90%</th><th class="text-center">Δ Comp</th><th class="text-center">Δ E.R.</th></tr></thead>
+            <tbody>{% for y in c.yoy %}<tr><td>{{ y['from'] }} → {{ y.to }}</td><td class="text-center">{{ delta(y.d_pi) }}</td><td class="text-center">{{ delta(y.d_pass, kind='pct') }}</td><td class="text-center">{{ '+' if y.d_appeared > 0 else '' }}{{ y.d_appeared }}</td><td class="text-center">{{ delta(y.d_n90) }}</td><td class="text-center">{{ delta(y.d_comp, invert=True) }}</td><td class="text-center">{{ delta(y.d_er, invert=True) }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    {% endif %}
+    <p class="method-note mt-2 mb-0">Pass % = passed ÷ appeared (compartment not counted). “Pass % incl. Comp” matches the KV Summary page. PI = N×W ÷ (main-5 grades × 8) × 100.</p>
+</section>
+
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-bar-chart"></i>Grade distribution ({{ 'Main 5' if calc_mode == 'main_5' else 'Best 5' }} subject entries)</h2></div>
+    <div class="table-responsive">
+        <table class="table table-dark-custom mb-0">
+            <thead><tr><th>Year</th>{% for g in c.grade_keys %}<th class="text-center">{{ g }}</th>{% endfor %}<th style="min-width:180px">Share</th></tr></thead>
+            <tbody>{% for y in c.years %}<tr><td>{{ y.exam_year }}</td>{% for g in c.grade_keys %}<td class="text-center">{{ y.grades[g] }} <small class="text-muted">({{ y.grade_share[g]|format_number }}%)</small></td>{% endfor %}<td>{{ grade_bar(y.grades) }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+</section>
+</div>
+
+<!-- ========================= YEAR-WISE TABLES ========================== -->
+<div data-hpane="kvs" hidden>
+{% set B = c.bands %}{% set BL = c.band_labels %}
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-table"></i>A · Year-wise result (Boys / Girls / Total)</h2></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th rowspan="2">Year</th><th rowspan="2" class="text-center">B/G</th><th colspan="4" class="text-center">No. of students</th><th rowspan="2" class="text-center">Pass %</th><th colspan="5" class="text-center">Passed students securing</th><th rowspan="2" class="text-center">P.I.</th></tr>
+        <tr><th class="text-center">App.</th><th class="text-center">Pass</th><th class="text-center">Comp</th><th class="text-center">Fail</th>{% for b in B %}<th class="text-center">{{ BL[b] }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for y in c.years %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}{% set f = y.bgt[k] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }}">{% if loop.first %}<td rowspan="3" class="fw-semibold">{{ y.exam_year }}</td>{% endif %}<td class="text-center small">{{ lab }}</td>{% if not f.registered %}<td colspan="11" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ f.comp }}</td><td class="text-center">{{ f.fail }}</td><td class="text-center fw-semibold">{{ n(f.pass_pct) }}</td>{% for b in B %}<td class="text-center">{{ f.bands[b] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+    <p class="method-note mt-2 mb-0">Marks bands count passed students only, by main-5 percentage.</p>
+</section>
+
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-bar-chart-steps"></i>B · Grade-wise result (main-5 grades)</h2></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th>Year</th><th class="text-center">B/G</th><th class="text-center">Appeared</th><th class="text-center">Qualified</th><th class="text-center">Pass %</th>{% for g in c.grade_keys %}<th class="text-center">{{ g }}</th>{% endfor %}<th class="text-center">P.I.</th></tr></thead>
+        <tbody>{% for y in c.years %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}{% set f = y.bgt[k] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }}">{% if loop.first %}<td rowspan="3" class="fw-semibold">{{ y.exam_year }}</td>{% endif %}<td class="text-center small">{{ lab }}</td>{% if not f.registered %}<td colspan="13" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for g in c.grade_keys %}<td class="text-center">{{ f.grades[g] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+</section>
+
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-gender-ambiguous"></i>C · Students appeared and passed (Boys / Girls)</h2></div>
+    <div class="table-responsive"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th rowspan="2">Year</th><th colspan="3" class="text-center">Appeared</th><th colspan="5" class="text-center">Passed</th><th colspan="2" class="text-center">P.I.</th></tr>
+        <tr><th class="text-center">Boys</th><th class="text-center">Girls</th><th class="text-center">Total</th><th class="text-center">Boys</th><th class="text-center">%</th><th class="text-center">Girls</th><th class="text-center">%</th><th class="text-center">Total</th><th class="text-center">Boys</th><th class="text-center">Girls</th></tr></thead>
+        <tbody>{% for y in c.years %}{% set o = y.bgt %}<tr><td class="fw-semibold">{{ y.exam_year }}</td><td class="text-center">{{ o.B.appeared }}</td><td class="text-center">{{ o.G.appeared }}</td><td class="text-center">{{ o.T.appeared }}</td><td class="text-center">{{ o.B.passed }}</td><td class="text-center">{{ n(o.B.pass_pct) if o.B.appeared else '—' }}</td><td class="text-center">{{ o.G.passed }}</td><td class="text-center">{{ n(o.G.pass_pct) if o.G.appeared else '—' }}</td><td class="text-center">{{ o.T.passed }}</td><td class="text-center">{{ n(o.B.pi) if o.B.appeared else '—' }}</td><td class="text-center">{{ n(o.G.pi) if o.G.appeared else '—' }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+
+<section class="glass-card-static mb-3">
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-book"></i>D · Subject-wise result of the year</h2>
+        <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Year">{% for sy in c.subject_years %}<button type="button" class="btn btn-outline-custom {% if loop.last %}active{% endif %}" data-syear="{{ sy.exam_year }}">{{ sy.exam_year }}</button>{% endfor %}</div></div>
+    {% for sy in c.subject_years %}
+    <div data-syearpane="{{ sy.exam_year }}" {% if not loop.last %}hidden{% endif %}>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th class="text-center">Sl.</th><th>Subject</th><th class="text-center">B/G</th><th class="text-center">Appeared</th><th class="text-center">Passed</th><th class="text-center">Pass %</th>{% for g in c.grade_keys %}<th class="text-center">{{ g }}</th>{% endfor %}<th class="text-center">Total grades</th><th class="text-center">N×W</th><th class="text-center">P.I.</th></tr></thead>
+        <tbody>{% for s in sy.rows %}{% set si = loop.index %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}{% set f = s.bg[k] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }}">{% if loop.first %}<td rowspan="3" class="text-center">{{ si }}</td><td rowspan="3" class="fw-semibold">{{ s.name }} <small class="text-muted">[{{ s.codes|join(', ') }}]</small></td>{% endif %}<td class="text-center small">{{ lab }}</td>{% if not f.registered %}<td colspan="15" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for g in c.grade_keys %}<td class="text-center">{{ f.grades[g] }}</td>{% endfor %}<td class="text-center">{{ f.entries }}</td><td class="text-center">{{ n(f.nxw) }}</td><td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+    </div>
+    {% endfor %}
+</section>
+</div>
+
+<!-- ============================== SUBJECTS ============================== -->
+<div data-hpane="sb" hidden>
+<section class="glass-card-static mb-3">
+    <div class="card-head flex-wrap gap-2">
+        <h2><i class="bi bi-book"></i>Subject-wise comparison</h2>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Subject metric">
+            <button type="button" class="btn btn-outline-custom active" data-subj-metric="pi">PI</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="pass">Pass %</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="fail">Failures</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="app">Appeared</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="avg">Avg marks</button>
+        </div>
+    </div>
+    <div class="matrix-wrap">
+        <table class="table table-dark-custom mb-0">
+            <thead><tr><th class="sticky-col">Subject</th>{% for l in c.labels %}<th class="text-center">{{ l }}</th>{% endfor %}{% if multi %}<th class="text-center">Δ PI</th><th class="text-center">Δ Pass %</th><th class="text-center">Status</th><th class="text-center">Trend</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for s in c.subjects %}
+            <tr class="subject-row" data-drill="{{ s.slug }}" tabindex="0" title="Show the full analysis of {{ s.name }}">
+                <td class="sticky-col"><i class="bi bi-chevron-right small text-muted me-1"></i>{{ s.name }} <small class="text-muted">{{ s.code }}</small>{% if s.code_changed %} <span class="badge bg-secondary" title="Subject code differs between years">code changed</span>{% endif %}</td>
+                {% for p in s.per_year %}
+                <td class="text-center">{% if p %}
+                    <span data-m="pi">{{ p.pi|format_number }}</span>
+                    <span data-m="pass" hidden>{{ p.pass_pct|format_number }}%</span>
+                    <span data-m="fail" hidden>{{ p.fail }} <small class="text-muted">({{ p.fail_rate|format_number }}%)</small></span>
+                    <span data-m="app" hidden>{{ p.appeared }}</span>
+                    <span data-m="avg" hidden>{{ p.avg_marks|format_number }}</span>
+                {% else %}<span class="cell-na" title="Not offered / no data">—</span>{% endif %}</td>
+                {% endfor %}
+                {% if multi %}
+                <td class="text-center">{{ delta(s.d_pi) }}</td>
+                <td class="text-center">{{ delta(s.d_pass, kind='pct') }}</td>
+                <td class="text-center">{% if s.status == 'improved' %}<span class="status-pill ok">Improved</span>{% elif s.status == 'declined' %}<span class="status-pill err">Declined</span>{% elif s.status == 'stable' %}<span class="status-pill info">Stable</span>{% else %}<span class="cell-na">—</span>{% endif %}</td>
+                <td class="text-center">{{ trend_icon(s.trend) }}{% if s.consistent %}<div class="small">{{ s.consistent }}</div>{% endif %}</td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="method-note mt-2 mb-0">Click a subject for its full year-by-year analysis. Status compares {{ c.labels[-1] }} with {{ prev.exam_year }}: improved / declined when subject PI changes by at least {{ c.thresholds.change|format_number }} points. “—” means the subject had no candidates that year.
+        {% if c.grouped %}Grouped lines combine: {% for f in c.families %}{{ f.name }} ({{ f.codes|join(', ') }}){% if not loop.last %}; {% endif %}{% endfor %}.{% endif %}</p>
+</section>
+
+{% for s in c.subjects %}
+<section class="glass-card-static mb-3 drill-panel" data-drillpane="{{ s.slug }}" hidden>
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-zoom-in"></i>{{ s.name }}</h2>
+        <span class="small text-muted">{% for cs in s.codes_by_year %}{{ c.labels[loop.index0] }}: {{ cs|join(', ') if cs else '—' }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
+    {% if s.code_changed %}<div class="alert-custom small mb-3"><i class="bi bi-info-circle me-1"></i>The subject code differs between years (shown above){% if not s.grouped %}; the years with another code appear as a separate subject{% endif %}.</div>{% endif %}
+    <div class="row g-3">
+        <div class="col-xl-6">
+            {{ line_chart(c.labels, [{'name': 'Subject PI', 'values': s.pi}, {'name': 'Pass %', 'values': s.per_year|map('attr_or_none', 'pass_pct')|list}, {'name': 'Average marks', 'values': s.per_year|map('attr_or_none', 'avg_marks')|list}], aria='Subject PI, pass percentage and average marks by year') }}
+        </div>
+        <div class="col-xl-6">
+            <h6 class="fw-semibold">Grade share by year</h6>
+            {% for p in s.per_year %}<div class="band-row"><span>{{ c.labels[loop.index0] }}</span>{% if p %}{{ grade_bar(p.grades) }}<span class="text-end small">{{ p.appeared }} cand.</span>{% else %}<span class="cell-na">not offered</span><span></span>{% endif %}</div>{% endfor %}
+            <div class="small text-muted mt-1">{% for g in c.grade_keys %}<span class="me-2"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:{{ GRADE_COLORS[g] }}"></span> {{ g }}</span>{% endfor %}</div>
+        </div>
+    </div>
+    <div class="table-responsive mt-3"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th>Measure</th>{% for l in c.labels %}<th class="text-center">{{ l }}</th>{% endfor %}{% if multi %}<th class="text-center">Δ vs {{ prev.exam_year }}</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for key, label, kind, inv in [('appeared','Appeared','count',False), ('boys_app','  Boys','count',False), ('girls_app','  Girls','count',False), ('passed','Passed','count',False), ('pass_pct','Pass %','pct',False), ('fail','Failures','count',True), ('fail_rate','Failure rate','pct',True), ('pi','P.I.','num',False), ('boys_pi','  P.I. — Boys','num',False), ('girls_pi','  P.I. — Girls','num',False), ('avg_marks','Average marks','num',False), ('max_marks','Highest marks','count',False), ('a1','A1 grades','count',False), ('n90','Marks ≥ 90','count',False), ('p90','Share with marks ≥ 90','pct',False)] %}
+        {% set vals = s.per_year|map('attr_or_none', key)|list %}
+        <tr><td class="{{ 'ps-4 text-muted' if label.startswith('  ') else '' }}">{{ label|trim }}</td>{% for v in vals %}<td class="text-center">{{ n(v) if v is not none else '—' }}{{ '%' if kind == 'pct' and v is not none else '' }}</td>{% endfor %}
+            {% if multi %}<td class="text-center">{% if vals[-1] is not none and vals[-2] is not none %}{{ delta((vals[-1] - vals[-2])|round(2), kind=kind if kind == 'pct' else 'num', invert=inv) }}{% else %}—{% endif %}</td>{% endif %}</tr>
+        {% endfor %}
+        {% for g in c.grade_keys %}<tr><td class="text-muted">Grade {{ g }}</td>{% for p in s.per_year %}<td class="text-center">{{ p.grades[g] if p else '—' }}</td>{% endfor %}{% if multi %}<td></td>{% endif %}</tr>{% endfor %}
+        <tr><td>Subject topper(s)</td>{% for p in s.per_year %}<td class="small">{% if p and p.toppers.names %}<strong>{{ p.toppers.marks }}</strong> — {{ p.toppers.names|join('; ') }}{% else %}—{% endif %}</td>{% endfor %}{% if multi %}<td></td>{% endif %}</tr>
+        </tbody>
+    </table></div>
+</section>
+{% endfor %}
+</div>
+
+<!-- ============================== STREAMS ============================== -->
+{% if c.stream_bgt %}
+<div data-hpane="st" hidden>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-signpost-split"></i>Stream-wise comparison</h2></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th>Stream</th><th>Year</th><th class="text-center">Appeared</th><th class="text-center">Pass</th><th class="text-center">Comp</th><th class="text-center">Fail</th><th class="text-center">Pass %</th>{% for b in c.bands %}<th class="text-center">{{ c.band_labels[b] }}</th>{% endfor %}<th class="text-center">P.I.</th><th class="text-center">Boys P.I.</th><th class="text-center">Girls P.I.</th></tr></thead>
+        <tbody>{% for st in c.stream_bgt %}{% for p in st.per_year %}<tr>{% if loop.first %}<td rowspan="{{ st.per_year|length }}" class="fw-semibold">{{ st.name }}</td>{% endif %}<td>{{ c.labels[loop.index0] }}</td>{% if p and p.T.registered %}{% set f = p.T %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ f.comp }}</td><td class="text-center">{{ f.fail }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for b in c.bands %}<td class="text-center">{{ f.bands[b] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td><td class="text-center">{{ n(p.B.pi) if p.B.appeared else '—' }}</td><td class="text-center">{{ n(p.G.pi) if p.G.appeared else '—' }}</td>{% else %}<td colspan="14" class="text-center text-muted">No candidates</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+    <p class="method-note mt-2 mb-0">Streams are taken from the student master where available, otherwise detected from subject combinations (as on the Stream Analysis page).</p>
+</section>
+</div>
+{% endif %}
+
+<!-- ========================= FAILURES & TOPPERS ========================= -->
+<div data-hpane="fl" hidden>
+<div class="row g-3 mb-3">
+    <div class="col-xxl-7">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-exclamation-triangle"></i>Subject failure trends</h2></div>
+            {% set failing = c.subjects|selectattr('years_offered')|list %}
+            <div class="table-responsive">
+                <table class="table table-dark-custom mb-0">
+                    <thead><tr><th>Subject</th>{% for l in c.labels %}<th class="text-center">{{ l }}</th>{% endfor %}<th class="text-center">Trend</th></tr></thead>
+                    <tbody>
+                    {% for s in failing if s.per_year|selectattr('fail')|list %}
+                    <tr><td>{{ s.name }}</td>{% for p in s.per_year %}<td class="text-center">{% if p %}{{ p.fail }} <small class="text-muted">({{ p.fail_rate|format_number }}%)</small>{% else %}<span class="cell-na">—</span>{% endif %}</td>{% endfor %}<td class="text-center">{{ trend_icon(s.fail_trend) }}</td></tr>
+                    {% else %}
+                    <tr><td colspan="{{ c.labels|length + 2 }}" class="text-center text-muted">No subject failures in the selected years.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+    <div class="col-xxl-5">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-diagram-2"></i>Failure concentration</h2></div>
+            <p class="small text-muted">Compartment / E.R. students by number of failed subjects.</p>
+            <div class="table-responsive">
+                <table class="table table-dark-custom mb-0">
+                    <thead><tr><th>Year</th><th class="text-center">1 subject</th><th class="text-center">2 subjects</th><th class="text-center">3+ subjects</th><th class="text-center">Subject failures</th></tr></thead>
+                    <tbody>{% for y in c.years %}<tr><td>{{ y.exam_year }}</td><td class="text-center">{{ y.failure_concentration['1'] }}</td><td class="text-center">{{ y.failure_concentration['2'] }}</td><td class="text-center">{{ y.failure_concentration['3+'] }}</td><td class="text-center">{{ y.subject_failures_total }}</td></tr>{% endfor %}</tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-trophy"></i>Topper statistics and top 10 of each year</h2></div>
+    <div class="table-responsive mb-3">
+        <table class="table table-dark-custom mb-0">
+            <thead><tr><th>Year</th><th class="text-center">Highest % (Main 5)</th><th class="text-center">Highest % (Best 5)</th><th class="text-center">Top-10 avg %</th><th class="text-center">≥ 90%</th><th class="text-center">≥ 95%</th><th class="text-center">All-A1</th><th>Topper</th></tr></thead>
+            <tbody>{% for y in c.years %}<tr><td>{{ y.exam_year }}</td><td class="text-center">{{ y.top_pct_main5|format_number }}%</td><td class="text-center">{{ y.top_pct_best5|format_number }}%</td><td class="text-center">{{ y.top10_avg_main5|format_number }}%</td><td class="text-center">{{ y.n90 }}</td><td class="text-center">{{ y.n95 }}</td><td class="text-center">{{ y.all_a1 }}</td><td>{{ y.topper_name }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    <div class="row g-3">
+        {% for y in c.years|reverse %}
+        <div class="col-md-6 col-xxl-4"><div class="border rounded-3 p-2 h-100">
+            <div class="fw-semibold small mb-1">{{ y.exam_year }} — top 10 (Main 5)</div>
+            <table class="table table-sm table-dark-custom mb-0 small"><tbody>{% for t in y.toppers %}<tr><td class="text-center" style="width:2.2rem">{{ t.position }}</td><td>{{ t.name }}</td><td class="text-end">{{ t.total }}</td><td class="text-end text-muted">{{ n(t.pct) }}%</td></tr>{% else %}<tr><td class="text-muted">—</td></tr>{% endfor %}</tbody></table>
+        </div></div>
+        {% endfor %}
+    </div>
+</section>
+</div>
+
+<!-- ============================ OBSERVATIONS ============================ -->
+<div data-hpane="in" hidden>
+<div class="row g-3 mb-2">
+    <div class="col-xxl-6">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-clipboard-data"></i>Observations</h2><span class="tag-obs">Data</span></div>
+            <ul class="obs-list">{% for o in c.observations %}<li><i class="bi bi-dot text-primary"></i><span>{{ o }}</span></li>{% endfor %}</ul>
+        </section>
+    </div>
+    <div class="col-xxl-6">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-bullseye"></i>Suggested focus areas</h2><span class="tag-int">Interpretation</span></div>
+            {% if c.focus %}
+            <ul class="obs-list">{% for f in c.focus %}<li><i class="bi bi-flag text-warning"></i><span><strong>{{ f.subject }}</strong>{% if f.code %} <small class="text-muted">{{ f.code }}</small>{% endif %}: {{ f.reasons|join('; ') }}.</span></li>{% endfor %}</ul>
+            {% else %}<p class="small text-muted mb-0">No subject meets the focus rules below for the latest year.</p>{% endif %}
+            <p class="method-note mt-3 mb-0">Rules (subjects with at least {{ c.thresholds.min_n }} candidates): latest PI ≥ {{ c.thresholds.gap|format_number }} points below the KV PI <em>and</em> lower than the previous year;
+                failure rate ≥ {{ c.thresholds.fail|format_number }}%; or PI falling in every consecutive year (3+ years). These are prompts for review, not explanations of causes.</p>
+        </section>
+    </div>
+</div>
+</div>
+
+</div>
+</div>

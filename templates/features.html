@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}KV &amp; Regional Features{% endblock %}
+
+{% block content %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-stars"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Features for Vidyalayas &amp; Regional Offices</h1>
+            <p class="page-hero-subtitle">Multi-year and regional analysis for approved accounts &middot; single-year analysis stays free for everyone</p>
+        </div>
+    </div>
+    {% if not request.state.user %}
+    <div class="page-hero-actions">
+        <a href="/register" class="btn btn-outline-custom btn-sm"><i class="bi bi-person-plus me-1"></i>Register</a>
+        <a href="/login" class="btn btn-primary-custom btn-sm"><i class="bi bi-box-arrow-in-right me-1"></i>Login</a>
+    </div>
+    {% endif %}
+</header>
+
+<div class="row g-3">
+    <div class="col-lg-6 fade-in-up" id="kv">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-building"></i>Kendriya Vidyalaya accounts</h2><span class="status-pill info">Login required</span></div>
+            <div class="list-rows">
+                <div class="list-row"><span class="icon-tile sm tile-blue"><i class="bi bi-archive"></i></span>
+                    <div class="lr-body"><div class="lr-title">Results Library</div><div class="lr-sub">Keep Class X and Class XII results for up to five academic years on your device</div></div></div>
+                <div class="list-row"><span class="icon-tile sm tile-purple"><i class="bi bi-graph-up-arrow"></i></span>
+                    <div class="lr-body"><div class="lr-title">Historical Comparison</div><div class="lr-sub">Compare 2–5 years: PI, pass %, subjects, grades, failures, high achievers and trends</div></div></div>
+                <div class="list-row"><span class="icon-tile sm tile-green"><i class="bi bi-mortarboard"></i></span>
+                    <div class="lr-body"><div class="lr-title">Single-year analysis</div><div class="lr-sub">All existing analysis pages, exports and teacher mapping</div></div></div>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-6 fade-in-up" id="ro">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-diagram-3"></i>Regional Office accounts</h2><span class="status-pill info">Login required</span></div>
+            <div class="list-rows">
+                <div class="list-row"><span class="icon-tile sm tile-amber"><i class="bi bi-hdd-stack"></i></span>
+                    <div class="lr-body"><div class="lr-title">Regional Data</div><div class="lr-sub">Upload result files for every KV in the region — no KV registration needed</div></div></div>
+                <div class="list-row"><span class="icon-tile sm tile-cyan"><i class="bi bi-bar-chart-steps"></i></span>
+                    <div class="lr-body"><div class="lr-title">Regional Analysis</div><div class="lr-sub">Rankings, subject-wise analysis, individual KV analysis, benchmarks and improvement priorities</div></div></div>
+                <div class="list-row"><span class="icon-tile sm tile-pink"><i class="bi bi-columns-gap"></i></span>
+                    <div class="lr-body"><div class="lr-title">Multi-KV Comparison</div><div class="lr-sub">Compare any number of KVs — institutional aggregates only, no student records</div></div></div>
+                <div class="list-row"><span class="icon-tile sm tile-blue"><i class="bi bi-file-earmark-spreadsheet"></i></span>
+                    <div class="lr-body"><div class="lr-title">Result Reports</div><div class="lr-sub">Regional result-analysis tables (10 A – 12 N), subject-wise and P.I. ranking workbooks in Excel</div></div></div>
+                <div class="list-row"><span class="icon-tile sm tile-indigo"><i class="bi bi-graph-up-arrow"></i></span>
+                    <div class="lr-body"><div class="lr-title">Historical Comparison</div><div class="lr-sub">Regional results across two to five academic years — region, KV-wise and subject-wise trends</div></div></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="callout mt-3 fade-in-up">
+    <span class="icon-tile tile-green"><i class="bi bi-shield-lock"></i></span>
+    <div class="small">
+        <strong>Your result data is processed locally on your device and is never uploaded to our servers.</strong>
+        Accounts are verified and approved by the Superadmin. Local datasets stay in the browser where they were created.
+    </div>
+</div>
+{% endblock %}

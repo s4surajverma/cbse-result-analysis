@@ -1,0 +1,8 @@
+{
+  "name": "kvs-result-analyser-e2e",
+  "private": true,
+  "description": "Browser end-to-end tests (uses the locally installed Chrome; no browser download).",
+  "type": "module",
+  "scripts": { "test": "node run-all.mjs" },
+  "devDependencies": { "playwright-core": "1.56.1" }
+}

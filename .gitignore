@@ -26,3 +26,12 @@ run_locally.bat
 .idea/
 .DS_Store
 Thumbs.db
+
+# Browser test dependencies
+node_modules/
+tests/e2e/artifacts/
+
+# Sample result files — real student data, and reference files from third parties. Never publish.
+ANALYSIS_SAMPLE_FILES/
+TEST_SAMPLE_FILES/
+.pytest_cache/

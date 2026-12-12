@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Accounts{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-md-4 py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4 pb-2 border-bottom border-secondary border-opacity-25">
+        <div>
+            <h2 class="mb-0 fw-bold d-flex align-items-center"><i class="bi bi-people-fill text-primary me-2"></i>Account Approvals</h2>
+            <p class="text-secondary small mt-1 mb-0">Verify and manage Kendriya Vidyalaya and Regional Office registrations.</p>
+        </div>
+        {% set pending_accounts = counts.get('PENDING', 0) %}
+        {% include "_superuser_nav.html" %}
+    </div>
+
+    {% if msg %}<div class="alert alert-success py-2">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="alert alert-danger py-2">{{ err }}</div>{% endif %}
+
+    <form class="d-flex flex-wrap gap-2 align-items-center mb-3" method="get" action="/superuser/accounts">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Status filter">
+            {% for st, label in [('PENDING','Pending'), ('APPROVED','Approved'), ('SUSPENDED','Suspended'), ('REJECTED','Rejected'), ('ALL','All')] %}
+            <a class="btn {{ 'btn-primary' if status == st else 'btn-outline-primary' }}" href="/superuser/accounts?status={{ st }}&role={{ role }}&q={{ q|urlencode }}">{{ label }}{% if st != 'ALL' %} <span class="badge bg-light text-dark ms-1">{{ counts.get(st, 0) }}</span>{% endif %}</a>
+            {% endfor %}
+        </div>
+        <input type="hidden" name="status" value="{{ status }}">
+        <select name="role" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+            <option value="" {% if not role %}selected{% endif %}>All roles</option>
+            <option value="KV" {% if role == 'KV' %}selected{% endif %}>KV users</option>
+            <option value="RO" {% if role == 'RO' %}selected{% endif %}>Regional Office users</option>
+        </select>
+        <input name="q" value="{{ q }}" class="form-control form-control-sm" style="width:240px" placeholder="Search name, e-mail, mobile, KV">
+        <button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-search"></i></button>
+    </form>
+
+    <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr><th>Applicant</th><th>Contact</th><th>Role</th><th>Institution</th><th>Registered</th><th>Status</th><th class="text-end">Actions</th></tr>
+                </thead>
+                <tbody>
+                {% for u in users %}
+                <tr>
+                    <td><div class="fw-semibold">{{ u.name }}</div><div class="small text-muted">{{ u.designation }}</div></td>
+                    <td class="small">{{ u.email }}<br>{{ u.mobile }}</td>
+                    <td><span class="badge {{ 'bg-primary' if u.role == 'KV' else 'bg-info text-dark' }}">{{ 'KV' if u.role == 'KV' else 'RO' }}</span></td>
+                    <td class="small">
+                        {% if u.role == 'KV' %}
+                            {% if u.kv %}
+                                <div class="fw-semibold">{{ u.kv.name }}</div><div>KV Code {{ u.kv.kv_code }} · {{ u.kv.region.name if u.kv.region else '' }}</div>
+                            {% else %}
+                                <div class="text-warning fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>Not in master list</div>
+                                <div>{{ u.claimed_kv_name }} · KV Code {{ u.claimed_kv_code }}</div>
+                                <div>{{ u.region.name if u.region else '' }}</div>
+                            {% endif %}
+                        {% else %}
+                            <div class="fw-semibold">RO {{ u.region.name if u.region else '—' }}</div>
+                            {% if u.ro_office_unit %}<div>{{ u.ro_office_unit }}</div>{% endif %}{% if u.ro_authorization_ref %}<div class="text-muted">Auth: {{ u.ro_authorization_ref }}</div>{% endif %}
+                        {% endif %}
+                    </td>
+                    <td class="small text-nowrap">{{ u.created_at.strftime('%d %b %Y %H:%M') if u.created_at else '' }}</td>
+                    <td>
+                        {% set cls = {'PENDING':'bg-warning text-dark','APPROVED':'bg-success','REJECTED':'bg-secondary','SUSPENDED':'bg-danger'}[u.status] %}
+                        <span class="badge {{ cls }}">{{ u.status|title }}</span>
+                        {% if u.status == 'REJECTED' and u.rejection_reason %}<div class="small text-muted">{{ u.rejection_reason }}</div>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        {% set payload = {'id': u.id, 'name': u.name, 'role': u.role, 'kv_id': u.kv_id, 'region_id': (u.kv.region_id if u.kv else u.region_id), 'has_claim': (u.claimed_kv_name != '' and not u.kv_id)} %}
+                        {% if u.status in ('PENDING', 'REJECTED') %}
+                        <button class="btn btn-sm btn-success" data-acct='{{ payload|tojson }}' data-action="approve"><i class="bi bi-check2"></i> Approve</button>
+                        {% endif %}
+                        {% if u.status == 'PENDING' %}
+                        <button class="btn btn-sm btn-outline-secondary" data-acct='{{ payload|tojson }}' data-action="reject">Reject</button>
+                        {% endif %}
+                        {% if u.status == 'APPROVED' %}
+                        <button class="btn btn-sm btn-outline-primary" data-acct='{{ payload|tojson }}' data-action="update_mapping">Mapping</button>
+                        <button class="btn btn-sm btn-outline-secondary" data-acct='{{ payload|tojson }}' data-action="reset_password">Reset password</button>
+                        <button class="btn btn-sm btn-outline-danger" data-acct='{{ payload|tojson }}' data-action="suspend">Suspend</button>
+                        {% endif %}
+                        {% if u.status == 'SUSPENDED' %}
+                        <button class="btn btn-sm btn-success" data-acct='{{ payload|tojson }}' data-action="reactivate">Reactivate</button>
+                        {% endif %}
+                        {% if u.status != 'APPROVED' %}
+                        <button class="btn btn-sm btn-link text-danger" data-acct='{{ payload|tojson }}' data-action="delete" title="Delete account"><i class="bi bi-trash"></i></button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No accounts in this view.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-transparent fw-semibold">Recent account activity</div>
+        <ul class="list-group list-group-flush small">
+            {% for a in audit %}
+            <li class="list-group-item d-flex justify-content-between"><span><strong>{{ a.action }}</strong> · user #{{ a.user_id }} {{ a.detail }}</span><span class="text-muted">{{ a.timestamp.strftime('%d %b %Y %H:%M') if a.timestamp else '' }}</span></li>
+            {% else %}
+            <li class="list-group-item text-muted">No activity yet.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<div class="modal fade" id="acctModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" id="acctForm">
+            <div class="modal-header"><h5 class="modal-title" id="acctTitle">Account</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body" id="acctBody"></div>
+            <div class="modal-footer">
+                <input type="hidden" name="action" id="acctAction">
+                <input type="hidden" name="back_status" value="{{ status }}">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="acctSubmit">Confirm</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    var regions = {{ regions|map(attribute='name')|list|script_json }};
+    var regionIds = {{ regions|map(attribute='id')|list|script_json }};
+    var modal = new bootstrap.Modal(document.getElementById('acctModal'));
+    var body = document.getElementById('acctBody'), title = document.getElementById('acctTitle');
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+    function regionSelect(sel) {
+        return '<select class="form-select" name="region_id" required>' + regionIds.map(function (id, i) {
+            return '<option value="' + id + '"' + (id === sel ? ' selected' : '') + '>' + esc(regions[i]) + '</option>';
+        }).join('') + '</select>';
+    }
+    function kvSelect(regionId, selected, target) {
+        fetch('/api/public/kvs?region_id=' + (regionId || 0)).then(function (r) { return r.json(); }).then(function (list) {
+            var el = document.getElementById(target);
+            if (!el) return;
+            if (!list.length) { el.innerHTML = '<div class="small text-muted">No KVs for this Regional Office in the master list yet.</div>'; return; }
+            el.innerHTML = '<select class="form-select" name="kv_id"><option value="">Select KV from master list…</option>' + list.map(function (k) {
+                return '<option value="' + k.id + '"' + (k.id === selected ? ' selected' : '') + '>' + esc(k.name) + ' (KV Code ' + esc(k.kv_code) + ')</option>';
+            }).join('') + '</select>';
+        });
+    }
+    document.querySelectorAll('[data-acct]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var u = JSON.parse(btn.getAttribute('data-acct')), action = btn.getAttribute('data-action');
+            document.getElementById('acctForm').action = '/superuser/accounts/' + u.id + '/action';
+            document.getElementById('acctAction').value = action;
+            var submit = document.getElementById('acctSubmit');
+            submit.className = 'btn ' + (action === 'delete' || action === 'suspend' ? 'btn-danger' : 'btn-primary');
+            title.textContent = { approve: 'Approve account', reject: 'Reject registration', suspend: 'Suspend account',
+                reactivate: 'Reactivate account', reset_password: 'Reset password', update_mapping: 'Institution mapping',
+                delete: 'Delete account' }[action] + ' — ' + u.name;
+            var h = '';
+            if (action === 'approve' && u.role === 'KV') {
+                h = '<p class="small">Link this account to its KV master record.</p><div id="kvSel"></div>';
+                if (u.has_claim) h += '<div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="create_kv" value="1" id="createKv">' +
+                    '<label class="form-check-label small" for="createKv">KV is not in the master list — create it from the registration details</label></div>';
+                kvSelect(u.region_id, u.kv_id, 'kvSel');
+            } else if (action === 'approve') {
+                h = '<p class="small mb-0">Approve this Regional Office account. It will see aggregates for its own region only.</p>';
+            } else if (action === 'reject') {
+                h = '<label class="form-label small">Reason (shown to the applicant)</label><textarea class="form-control" name="reason" rows="3" maxlength="500"></textarea>';
+            } else if (action === 'suspend') {
+                h = '<p class="small mb-0">The user will be logged out immediately and cannot log in until reactivated. Data on their device is not affected.</p>';
+            } else if (action === 'reactivate') {
+                h = '<p class="small mb-0">Restore access for this account.</p>';
+            } else if (action === 'reset_password') {
+                h = '<label class="form-label small">Temporary password (share it with the user securely)</label><input class="form-control" name="new_password" minlength="8" required autocomplete="new-password">';
+            } else if (action === 'update_mapping') {
+                h = u.role === 'KV' ? '<div class="small mb-2">Change the KV linked to this account.</div>' + regionSelect(u.region_id).replace('name="region_id"', 'id="mapRegion"') + '<div class="mt-2" id="kvSel"></div>'
+                    : '<div class="small mb-2">Change the Regional Office of this account.</div>' + regionSelect(u.region_id);
+                if (u.role === 'KV') setTimeout(function () {
+                    var r = document.getElementById('mapRegion');
+                    kvSelect(u.region_id, u.kv_id, 'kvSel');
+                    r.addEventListener('change', function () { kvSelect(+r.value, null, 'kvSel'); });
+                }, 0);
+            } else if (action === 'delete') {
+                h = '<p class="small mb-0">Permanently delete this account record? This cannot be undone.</p>';
+            }
+            body.innerHTML = h;
+            modal.show();
+        });
+    });
+})();
+</script>
+{% endblock %}

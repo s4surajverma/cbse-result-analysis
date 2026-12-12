@@ -75,7 +75,7 @@ function handleExport(url, hasData, className, ev) {
             targetElement.style.pointerEvents = 'none';
             
             // Start download
-            window.location.href = url;
+            KVSLocal.download(url);
             
             // Reset button after a delay
             setTimeout(() => {
@@ -84,7 +84,7 @@ function handleExport(url, hasData, className, ev) {
                 targetElement.style.pointerEvents = 'auto';
             }, 3000);
         } else {
-            window.location.href = url;
+            KVSLocal.download(url);
         }
     } else {
         alert("No CBSE Result data is loaded for " + className + "!\n\nPlease upload the CBSE result text file in the Upload section before exporting the analysis.");

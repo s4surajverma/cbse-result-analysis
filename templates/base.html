@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="KVS CBSE Result Analyser — Analyse Class X & XII results with PI calculations, grade distributions, and subject-wise analysis.">
+    <meta name="description" content="KVS CBSE Result Analyser — Analyse Class X & XII results with PI calculations, grade distributions, and subject-wise analysis. Result data is processed on your device.">
     <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="data:,">
     <title>{% block title %}Dashboard{% endblock %} — KVS CBSE Result Analyser</title>
     <script>
     /* Restore saved theme + sidebar state before first paint (light is default) */
@@ -20,32 +21,27 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="{{ url_for('static', path='css/styles.css') }}?v=5.0" rel="stylesheet">
+    <link href="{{ url_for('static', path='css/styles.css') }}?v={{ static_version }}" rel="stylesheet">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
 
-{% set session_id = request.session.get("session_id") if request and request.session else None %}
-{% set user_data_obj = user_data.get(session_id, {}) if session_id else {} %}
-{% set has_data_global = ("CLASS_X" in user_data_obj) or ("CLASS_XII" in user_data_obj) %}
-{% set user_meta = user_data_obj.get("meta", {}) if has_data_global else {} %}
-{% set global_school_name = user_meta.get("school_name", "") %}
-{% set global_exam_year = user_meta.get("exam_year", "") %}
+{% set cu = request.state.user if request else None %}
+{% set role = cu.role if cu else 'GUEST' %}
 {% set nav_path = (request.url.path.rstrip('/') or '/') if request else '/' %}
 
-{% macro link(href, icon, label, extra_class='', pulse=False) -%}
-<a class="side-link {{ extra_class }}{% if nav_path == href %} active{% endif %}" href="{{ href }}" title="{{ label }}"{% if nav_path == href %} aria-current="page"{% endif %}>
-    <i class="bi {{ icon }}"></i><span class="label">{{ label }}</span>{% if pulse %}<span class="pulse-dot" aria-hidden="true"></span>{% endif %}
+{% macro link(href, icon, label, extra_class='', pulse=False, locked=False) -%}
+<a class="side-link {{ extra_class }}{% if nav_path == href %} active{% endif %}" href="{{ href }}" title="{{ label }}{% if locked %} — login required{% endif %}"{% if nav_path == href %} aria-current="page"{% endif %}>
+    <i class="bi {{ icon }}"></i><span class="label">{{ label }}</span>{% if pulse %}<span class="pulse-dot" aria-hidden="true"></span>{% endif %}{% if locked %}<i class="bi bi-lock-fill nav-lock" aria-label="Login required"></i>{% endif %}
 </a>
 {%- endmacro %}
 
 {% macro class_menu(cls, label, icon) %}
 {% set prefix = '/analysis/' ~ cls %}
 {% set open = nav_path == prefix or nav_path.startswith(prefix ~ '/') %}
-{% set cnt = user_data_obj.get(cls, [])|length %}
 <button class="side-link{% if open %} active-parent{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#nav{{ cls }}" aria-expanded="{{ 'true' if open else 'false' }}" aria-controls="nav{{ cls }}" title="{{ label }}">
     <i class="bi {{ icon }}"></i><span class="label">{{ label }}</span>
-    {% if cnt %}<span class="nav-badge muted">{{ cnt }}</span>{% endif %}
+    <span class="nav-badge muted" data-local-count="{{ cls }}" hidden></span>
     <i class="bi bi-chevron-right chev"></i>
 </button>
 <div class="collapse{% if open %} show{% endif %}" id="nav{{ cls }}">
@@ -69,15 +65,22 @@
 
 <!-- Sidebar -->
 <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
-    <a class="sidebar-brand" href="/" title="KVS Result Analyser">
+    <a class="sidebar-brand" href="{{ '/ro' if role == 'RO' else '/' }}" title="KVS Result Analyser">
         <span class="brand-mark"><i class="bi bi-bar-chart-line-fill"></i></span>
         <span class="brand-text">
             <span class="brand-name">KVS Result Analyser</span>
-            <span class="brand-sub">{% if global_school_name %}{{ global_school_name }}{% if global_exam_year %} · {{ global_exam_year }}{% endif %}{% else %}CBSE Class X &amp; XII{% endif %}</span>
+            {% if role == 'RO' and cu.region %}
+            <span class="brand-sub">Regional Office {{ cu.region.name }}</span>
+            {% elif role == 'KV' and cu.kv %}
+            <span class="brand-sub" data-local-brand-sub>{{ cu.kv.name }}</span>
+            {% else %}
+            <span class="brand-sub" data-local-brand-sub>CBSE Class X &amp; XII</span>
+            {% endif %}
         </span>
     </a>
 
     <nav class="sidebar-nav">
+        {% if role != 'RO' %}
         {{ link('/upload', 'bi-cloud-arrow-up', 'Upload') }}
         {{ link('/', 'bi-speedometer2', 'Dashboard') }}
 
@@ -88,6 +91,25 @@
         <div class="nav-section-label">Tools</div>
         {{ link('/advanced-analysis', 'bi-database-gear', 'Advanced Analysis') }}
         {{ link('/export', 'bi-file-earmark-excel', 'Export') }}
+        {% endif %}
+
+        {% if role == 'KV' %}
+        <div class="nav-section-label">My Vidyalaya</div>
+        {{ link('/kv/library', 'bi-archive', 'Results Library') }}
+        {{ link('/kv/compare', 'bi-graph-up-arrow', 'Historical Comparison') }}
+        {% elif role == 'RO' %}
+        <div class="nav-section-label">Regional Office</div>
+        {{ link('/ro', 'bi-diagram-3', 'Regional Analysis') }}
+        {{ link('/ro/reports', 'bi-file-earmark-spreadsheet', 'Result Reports') }}
+        {{ link('/ro/history', 'bi-graph-up-arrow', 'Historical Comparison') }}
+        {{ link('/ro/data', 'bi-hdd-stack', 'Regional Data') }}
+        {% else %}
+        <div class="nav-section-label">KV &amp; Regional Office</div>
+        {{ link('/features#kv', 'bi-archive', 'Results Library', locked=True) }}
+        {{ link('/features#kv', 'bi-graph-up-arrow', 'Historical Comparison', locked=True) }}
+        {{ link('/features#ro', 'bi-diagram-3', 'Regional Analysis', locked=True) }}
+        {{ link('/features#ro', 'bi-file-earmark-spreadsheet', 'Result Reports', locked=True) }}
+        {% endif %}
 
         <div class="nav-section-label">Support</div>
         {{ link('/about', 'bi-info-circle', 'About') }}
@@ -110,31 +132,46 @@
     <!-- Top bar -->
     <header class="app-topbar">
         <button class="icon-btn" id="sidebarToggle" type="button" title="Toggle navigation" aria-label="Toggle navigation" aria-controls="appSidebar" aria-expanded="false"><i class="bi bi-list"></i></button>
-        <div class="topbar-title">{{ self.title() }}</div>
+        <div class="topbar-title" id="topbarTitle">{{ self.title() }}</div>
         <div class="topbar-actions">
-            {% if global_school_name %}
-            <span class="school-chip" title="{{ global_school_name }}{% if global_exam_year %} — {{ global_exam_year }}{% endif %}"><i class="bi bi-building"></i><span>{{ global_school_name }}{% if global_exam_year %} · {{ global_exam_year }}{% endif %}</span></span>
-            {% endif %}
+            <span class="school-chip" data-local-school hidden><i class="bi bi-building"></i><span></span></span>
+            <span class="privacy-chip hide-sm" title="Your result data is processed locally on your device and is never uploaded to our servers."><i class="bi bi-shield-lock"></i><span>Processed on your device</span></span>
             <button class="theme-switch" type="button" data-theme-toggle title="Toggle light / dark mode" aria-label="Toggle light or dark mode">
                 <span class="ts-light"><i class="bi bi-sun"></i></span><span class="ts-dark"><i class="bi bi-moon-stars"></i></span>
             </button>
             <a class="icon-btn hide-sm" href="/whats-new" title="What's New 2026" aria-label="What's New 2026"><i class="bi bi-bell"></i>{% if nav_path != '/whats-new' %}<span class="dot"></span>{% endif %}</a>
-            <a class="icon-btn" href="/contact" title="Contact Us" aria-label="Contact Us"><i class="bi bi-question-circle"></i></a>
+            {% if cu %}
+            <div class="dropdown">
+                <button class="user-chip dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ cu.name }}">
+                    <i class="bi bi-person-circle"></i><span class="hide-sm">{{ cu.name }}</span><span class="role-tag">{{ 'KV' if role == 'KV' else 'RO' }}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><span class="dropdown-item-text small text-muted">{% if role == 'KV' and cu.kv %}{{ cu.kv.name }}{% elif cu.region %}Regional Office {{ cu.region.name }}{% endif %}</span></li>
+                    <li><a class="dropdown-item" href="/account"><i class="bi bi-person-badge me-2"></i>My Account</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><form method="post" action="/logout" class="m-0"><button class="dropdown-item" type="submit"><i class="bi bi-box-arrow-right me-2"></i>Logout</button></form></li>
+                </ul>
+            </div>
+            {% elif not request.session.get('is_superuser') %}
+            <a class="btn btn-outline-custom btn-sm hide-sm" href="/register">Register</a>
+            <a class="btn btn-primary-custom btn-sm" href="/login"><i class="bi bi-box-arrow-in-right me-1"></i>Login</a>
+            {% endif %}
         </div>
     </header>
 
-    <main class="app-content content-wrapper">
+    <main class="app-content content-wrapper" id="appContent">
         {% block content %}{% endblock %}
     </main>
 
     <footer class="app-footer">
         <div class="footer-inner">
-            <span>&copy; 2026 KVS CBSE Result Analyser</span>
+            <span>&copy; 2026 KVS CBSE Result Analyser · <i class="bi bi-shield-lock"></i> Your result data is processed locally on your device and is never uploaded to our servers.</span>
             <span>Designed &amp; Developed by <strong>Sunder Lal Yadav</strong> &amp; <strong>Suraj Kr Verma</strong></span>
         </div>
     </footer>
 </div>
 
+<script>window.KVS_CONFIG = {{ client_config(request)|script_json }};</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 (function () {
@@ -183,6 +220,9 @@
     });
 })();
 </script>
+<script src="/static/js/local-store.js?v={{ static_version }}"></script>
+<script src="/static/js/local-engine.js?v={{ static_version }}"></script>
+<script src="/static/js/local-app.js?v={{ static_version }}"></script>
 {% block extra_scripts %}{% endblock %}
 </body>
 </html>

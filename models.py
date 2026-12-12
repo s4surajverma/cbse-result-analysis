@@ -115,3 +115,89 @@ class MaintenanceAuditLog(Base):
     action = Column(String(255), nullable=False)
     changed_by = Column(String(100), default="Super Admin")
     timestamp = Column(DateTime, default=get_ist_time)
+
+
+# ---------------------------------------------------------------------------
+# Institutional master data and accounts.
+#
+# NOTE: No result data, student records or result files are ever stored in
+# these tables. Result processing happens on the user's device.
+# ---------------------------------------------------------------------------
+
+class Region(Base):
+    """A KVS Regional Office."""
+    __tablename__ = "regions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code = Column(String(30), unique=True, nullable=False)
+    name = Column(String(120), unique=True, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=get_ist_time)
+
+
+class KendriyaVidyalaya(Base):
+    """
+    KV master record.
+
+    ``kv_code`` is the registered KVS KV Code. ``cbse_school_code`` is the
+    separate CBSE affiliation/school code printed in gazette files; it is
+    optional, maintained by the Superadmin, and is NEVER treated as the KV Code.
+    """
+    __tablename__ = "kendriya_vidyalayas"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    kv_code = Column(String(20), unique=True, nullable=False)
+    name = Column(String(255), nullable=False)
+    region_id = Column(Integer, ForeignKey("regions.id"), nullable=False, index=True)
+    cbse_school_code = Column(String(20), unique=True, nullable=True)
+    state = Column(String(100), default="")
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=get_ist_time)
+    updated_at = Column(DateTime, default=get_ist_time, onupdate=get_ist_time)
+
+    region = relationship("Region")
+
+
+class User(Base):
+    """KV and Regional Office accounts (Superadmin uses the existing env-based login)."""
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    role = Column(String(10), nullable=False)            # 'KV' | 'RO'
+    status = Column(String(12), nullable=False, default="PENDING")  # PENDING|APPROVED|REJECTED|SUSPENDED
+    name = Column(String(150), nullable=False)
+    designation = Column(String(150), nullable=False)
+    mobile = Column(String(15), nullable=False)
+    email = Column(String(254), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=False)
+    auth_version = Column(Integer, nullable=False, default=1)
+
+    # KV accounts: the registered KV (master record) or, if the KV was not yet
+    # in the master list, the details supplied for Superadmin verification.
+    kv_id = Column(Integer, ForeignKey("kendriya_vidyalayas.id"), nullable=True)
+    claimed_kv_name = Column(String(255), default="")
+    claimed_kv_code = Column(String(20), default="")
+
+    # RO accounts (and KV accounts, via their KV) belong to a region.
+    region_id = Column(Integer, ForeignKey("regions.id"), nullable=True)
+    ro_office_unit = Column(String(150), default="")      # e.g. Academic Section
+    ro_authorization_ref = Column(String(150), default="")  # e.g. office order / authorisation no.
+
+    rejection_reason = Column(Text, default="")
+    created_at = Column(DateTime, default=get_ist_time)
+    approved_at = Column(DateTime, nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
+
+    kv = relationship("KendriyaVidyalaya")
+    region = relationship("Region")
+
+
+class AccountAuditLog(Base):
+    __tablename__ = "account_audit_log"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, nullable=True)
+    action = Column(String(255), nullable=False)
+    detail = Column(Text, default="")
+    actor = Column(String(100), default="Super Admin")
+    timestamp = Column(DateTime, default=get_ist_time)

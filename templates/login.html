@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-box-arrow-in-right"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Login</h1>
+            <p class="page-hero-subtitle">For approved Kendriya Vidyalaya and Regional Office accounts</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <a href="/register" class="btn btn-outline-custom btn-sm"><i class="bi bi-person-plus me-1"></i>Register</a>
+    </div>
+</header>
+
+<div class="glass-card-static auth-card fade-in-up">
+    {% if reason %}
+    <div class="alert-custom mb-3"><i class="bi bi-lock me-2"></i>{{ reason }} Please log in to continue.</div>
+    {% endif %}
+    {% if registered %}
+    <div class="alert-custom mb-3"><i class="bi bi-hourglass-split me-2"></i>Registration received. You can log in once the Superadmin approves your account.</div>
+    {% endif %}
+    {% if error %}
+    <div class="alert-custom alert-error mb-3" role="alert"><i class="bi bi-exclamation-triangle me-2"></i>{{ error }}</div>
+    {% endif %}
+    <form method="post" action="/login" autocomplete="on" novalidate>
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="mb-3">
+            <label class="form-label-custom" for="loginEmail">Work e-mail address</label>
+            <input class="form-control" id="loginEmail" name="email" type="email" value="{{ email }}" required autocomplete="username" autofocus>
+        </div>
+        <div class="mb-3">
+            <label class="form-label-custom" for="loginPassword">Password</label>
+            <input class="form-control" id="loginPassword" name="password" type="password" required autocomplete="current-password">
+        </div>
+        <button class="btn btn-primary-custom w-100" type="submit"><i class="bi bi-box-arrow-in-right me-1"></i>Login</button>
+    </form>
+    <p class="small text-muted mt-3 mb-0">
+        New Kendriya Vidyalaya or Regional Office user? <a href="/register">Register here</a>. Accounts are activated after Superadmin approval.
+        Guests can use <a href="/upload">single-year analysis</a> without logging in.
+    </p>
+</div>
+
+<div class="callout mt-3 auth-card fade-in-up">
+    <span class="icon-tile tile-green"><i class="bi bi-shield-lock"></i></span>
+    <div class="small">
+        <strong>Your result data is processed locally on your device and is never uploaded to our servers.</strong>
+        Your account only controls access. Datasets you store are kept in this browser on this device and do not
+        synchronise automatically to other devices or browsers.
+    </div>
+</div>
+{% endblock %}

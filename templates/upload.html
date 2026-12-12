@@ -8,7 +8,7 @@
         <div class="page-hero-icon"><i class="bi bi-cloud-arrow-up"></i></div>
         <div class="min-w-0">
             <h1 class="page-hero-title">Upload Data</h1>
-            <p class="page-hero-subtitle">Upload CBSE gazette result files</p>
+            <p class="page-hero-subtitle">Upload CBSE gazette result files &middot; processed on this device</p>
         </div>
     </div>
     <div class="page-hero-actions">
@@ -23,12 +23,13 @@
     <!-- Result Upload -->
     <div class="col-lg-8 fade-in-up">
         <div class="glass-card-static h-100">
-            <form id="resultForm" method="POST" action="/api/upload/result" enctype="multipart/form-data" onsubmit="event.preventDefault(); handleFormSubmit(); return false;">
+            <form id="resultForm" onsubmit="event.preventDefault(); handleFormSubmit(); return false;">
                 <div class="upload-zone mb-3 d-block" id="resultDropZone" style="cursor: pointer;" onclick="document.getElementById('resultFile').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="event.preventDefault(); this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); document.getElementById('resultFile').files = event.dataTransfer.files; handleFileSelect(document.getElementById('resultFile'));">
                     <input type="file" name="file" id="resultFile" accept=".txt,text/plain" class="visually-hidden" onchange="handleFileSelect(this)" onclick="event.stopPropagation()">
                     <div class="upload-icon"><i class="bi bi-file-earmark-arrow-up"></i></div>
                     <div class="upload-text" id="resultFileName">Click or drag & drop your .txt file here</div>
                     <div class="upload-hint">CBSE gazette text file only</div>
+                    <div class="upload-hint mt-1"><i class="bi bi-shield-lock me-1"></i>The file is read and analysed inside your browser &mdash; it is never uploaded to the server.</div>
                 </div>
                 <button type="submit" class="btn btn-primary-custom w-100" id="resultBtn">
                     <i class="bi bi-upload me-1"></i>Upload & Parse

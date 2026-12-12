@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Historical Comparison{% endblock %}
+
+{% block content %}
+{% set cu = request.state.user %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-graph-up-arrow"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Historical Comparison</h1>
+            <p class="page-hero-subtitle">{{ cu.kv.name if cu.kv else '' }} &middot; compare two to five academic years &middot; analysed on this device</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <a href="/kv/library" class="btn btn-outline-custom btn-sm"><i class="bi bi-archive me-1"></i>Results Library</a>
+    </div>
+</header>
+
+<section class="glass-card-static mb-4 fade-in-up">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label-custom">Class</label>
+            <div class="btn-group w-100" role="group" aria-label="Class">
+                <input type="radio" class="btn-check" name="hcClass" id="hcX" value="CLASS_X" checked>
+                <label class="btn btn-outline-custom" for="hcX">Class X</label>
+                <input type="radio" class="btn-check" name="hcClass" id="hcXII" value="CLASS_XII">
+                <label class="btn btn-outline-custom" for="hcXII">Class XII</label>
+            </div>
+        </div>
+        <div class="col-md-5">
+            <label class="form-label-custom">Academic years <span class="text-muted">(select 2–5)</span></label>
+            <div id="hcYears" class="d-flex flex-wrap gap-2"><span class="small text-muted">Loading…</span></div>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label-custom" for="hcMode">Subjects</label>
+            <select class="form-select" id="hcMode"><option value="main_5">Main 5</option><option value="best_5">Best 5</option></select>
+        </div>
+        <div class="col-md-2 d-grid">
+            <button class="btn btn-primary-custom" id="hcGo" disabled><i class="bi bi-bar-chart-line me-1"></i>Compare</button>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="hcGroup">
+            <label class="form-check-label small" for="hcGroup" title="Follow subjects whose CBSE code changed between years (e.g. English 184 → 101, Sanskrit 122 → 119) as one line">Group related subjects (code changes such as English 184 → 101)</label>
+        </div>
+        <button class="btn btn-outline-custom btn-sm ms-auto" id="hcExport" disabled><i class="bi bi-file-earmark-excel me-1"></i>Download Excel report</button>
+    </div>
+    <div class="small mt-2" id="hcHint"></div>
+</section>
+
+<div id="historyResult"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/history-ui.js?v={{ static_version }}"></script>
+<script>
+(function () {
+    var cfg = window.KVS_CONFIG, S = window.KVSStore, esc = window.KVSLocal.esc;
+    var records = [];
+    function ay(y) { y = +y; return (y - 1) + '-' + String(y).slice(-2); }
+    function cls() { return document.querySelector('input[name="hcClass"]:checked').value; }
+    function selected() { return Array.prototype.map.call(document.querySelectorAll('#hcYears input:checked'), function (i) { return i.value; }); }
+
+    function drawYears() {
+        var c = cls();
+        var avail = records.filter(function (r) { return r.class_level === c; })
+            .sort(function (a, b) { return b.exam_year.localeCompare(a.exam_year); });
+        var wrap = document.getElementById('hcYears');
+        if (!avail.length) {
+            wrap.innerHTML = '<span class="small text-muted">No ' + (c === 'CLASS_X' ? 'Class X' : 'Class XII') + ' data stored. <a href="/kv/library">Add result files</a>.</span>';
+        } else {
+            wrap.innerHTML = avail.map(function (r, i) {
+                return '<input type="checkbox" class="btn-check" id="hy' + r.exam_year + '" value="' + esc(r.exam_year) + '"' + (i < 5 ? ' checked' : '') + '>' +
+                    '<label class="btn btn-outline-custom btn-sm" for="hy' + r.exam_year + '">' + esc(ay(r.exam_year)) + '</label>';
+            }).join('');
+        }
+        validate();
+    }
+
+    function validate() {
+        var n = selected().length, hint = document.getElementById('hcHint'), go = document.getElementById('hcGo');
+        var ok = n >= 2 && n <= 5;
+        go.disabled = !ok;
+        document.getElementById('hcExport').disabled = !ok;
+        hint.className = 'small mt-2 ' + (ok ? 'text-muted' : 'text-warning');
+        hint.textContent = n < 2 ? 'Select at least two academic years that have data for this class.' :
+            n > 5 ? 'Select at most five academic years.' : n + ' academic years selected. Each year is analysed as an independent cohort.';
+    }
+
+    function payload() {
+        var c = cls(), years = selected();
+        var ds = records.filter(function (r) { return r.class_level === c && years.indexOf(r.exam_year) >= 0; }).map(function (r) {
+            return { exam_year: r.exam_year, academic_year: r.academic_year, class_level: r.class_level,
+                format_version: r.format_version, school_name: r.school_name, students: r.students };
+        });
+        return { class_level: c, calc_mode: document.getElementById('hcMode').value, datasets: ds,
+            group_subjects: document.getElementById('hcGroup').checked,
+            kv_name: (cfg.kv && cfg.kv.name) || '', region_name: (cfg.region && cfg.region.name) || (cfg.kv && cfg.kv.region) || '' };
+    }
+
+    function exportReport() {
+        var btn = document.getElementById('hcExport'), hint = document.getElementById('hcHint');
+        btn.disabled = true;
+        hint.className = 'small mt-2 text-muted';
+        hint.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Preparing the Excel report on this device…';
+        window.KVSEngine.call('kv_history_export', payload()).then(function (res) {
+            window.KVSLocal.saveB64(res.file_b64, res.filename);
+            hint.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Downloaded ' + esc(res.filename) + '.</span>';
+        }).catch(function (e) {
+            hint.className = 'small mt-2 text-danger';
+            hint.textContent = e.message;
+        }).then(function () { validate(); });
+    }
+
+    function run() {
+        var p = payload();
+        var out = document.getElementById('historyResult');
+        out.innerHTML = '<div class="local-loader glass-card-static"><div class="spinner-border text-primary"></div><div><div class="ll-title">Comparing on your device…</div><div class="ll-stage" id="hcStage">Preparing</div></div></div>';
+        var off = window.KVSEngine.onProgress(function (s) { var el = document.getElementById('hcStage'); if (el) el.textContent = s; });
+        window.KVSEngine.call('kv_history', p).then(function (res) {
+            off();
+            out.innerHTML = res.html;
+            window.KVSLocal.runScripts(out);
+        }).catch(function (e) {
+            off();
+            out.innerHTML = '<div class="alert-custom alert-error">' + esc(e.message) + '</div>';
+        });
+    }
+
+    document.getElementById('hcYears').addEventListener('change', validate);
+    document.querySelectorAll('input[name="hcClass"]').forEach(function (r) { r.addEventListener('change', function () { document.getElementById('historyResult').innerHTML = ''; drawYears(); }); });
+    document.getElementById('hcGo').addEventListener('click', run);
+    document.getElementById('hcExport').addEventListener('click', exportReport);
+    document.getElementById('hcGroup').addEventListener('change', function () { if (document.getElementById('historyResult').innerHTML) run(); });
+
+    S.listKvYears(cfg.scope).then(function (res) {
+        records = res.valid;
+        var hasX = records.some(function (r) { return r.class_level === 'CLASS_X'; });
+        var hasXII = records.some(function (r) { return r.class_level === 'CLASS_XII'; });
+        if (!hasX && hasXII) document.getElementById('hcXII').checked = true;
+        drawYears();
+        if (res.corrupt.length) document.getElementById('hcHint').insertAdjacentHTML('afterend',
+            '<div class="small text-danger mt-1">' + res.corrupt.length + ' damaged dataset(s) were excluded. See the Results Library.</div>');
+        if (selected().length >= 2) { window.KVSEngine.warm(); }
+    }).catch(function (e) {
+        document.getElementById('hcYears').innerHTML = '<span class="text-danger small">' + esc(e.message) + '</span>';
+    });
+})();
+</script>
+{% endblock %}

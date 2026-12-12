@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}My Account{% endblock %}
+
+{% block content %}
+{% set cu = request.state.user %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-person-badge"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">My Account</h1>
+            <p class="page-hero-subtitle">{{ 'Kendriya Vidyalaya' if cu.role == 'KV' else 'Regional Office' }} account &middot; approved</p>
+        </div>
+    </div>
+</header>
+
+<div class="row g-3">
+    <div class="col-lg-6 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-person"></i>Profile</h2></div>
+            <div class="kv-row"><span class="k">Name</span><span class="v">{{ cu.name }}</span></div>
+            <div class="kv-row"><span class="k">Designation</span><span class="v">{{ cu.designation }}</span></div>
+            <div class="kv-row"><span class="k">E-mail</span><span class="v">{{ cu.email }}</span></div>
+            <div class="kv-row"><span class="k">Role</span><span class="v">{{ 'KV User' if cu.role == 'KV' else 'Regional Office User' }}</span></div>
+        </section>
+    </div>
+    <div class="col-lg-6 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-building"></i>Institution</h2></div>
+            {% if cu.role == 'KV' and cu.kv %}
+            <div class="kv-row"><span class="k">Kendriya Vidyalaya</span><span class="v">{{ cu.kv.name }}</span></div>
+            <div class="kv-row"><span class="k">Registered KV Code</span><span class="v">{{ cu.kv.kv_code }}</span></div>
+            <div class="kv-row"><span class="k">CBSE School Code (mapped)</span><span class="v">{{ cu.kv.cbse_school_code or 'Not mapped' }}</span></div>
+            {% endif %}
+            <div class="kv-row"><span class="k">Regional Office</span><span class="v">{{ cu.region.name if cu.region else '—' }}</span></div>
+            <p class="small text-muted mt-3 mb-0">Institutional mapping is maintained by the Superadmin. Contact the Superadmin if it is incorrect.</p>
+        </section>
+    </div>
+</div>
+
+<div class="callout mt-3 fade-in-up">
+    <span class="icon-tile tile-green"><i class="bi bi-shield-lock"></i></span>
+    <div class="small">
+        <strong>Your result data is processed locally on your device and is never uploaded to our servers.</strong>
+        Datasets you store are kept in this browser on this device only. They are not synchronised to other devices,
+        browsers or accounts. Use the backup option to move them deliberately.
+        <div class="mt-2" id="storageInfo">Checking local storage…</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+Promise.all([KVSStore.estimate(), KVSStore.isPersisted()]).then(function (r) {
+    var est = r[0], persisted = r[1], el = document.getElementById('storageInfo');
+    if (!el) return;
+    el.innerHTML = (est ? 'This site is using <strong>' + KVSStore.formatBytes(est.usage) + '</strong> of about ' +
+        KVSStore.formatBytes(est.quota) + ' available to it in this browser. ' : '') +
+        (persisted ? 'Storage is marked persistent (the browser will not clear it automatically).' :
+         'Storage is not yet marked persistent; it is requested automatically when you save datasets.');
+});
+</script>
+{% endblock %}

@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Institutions{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-md-4 py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4 pb-2 border-bottom border-secondary border-opacity-25">
+        <div>
+            <h2 class="mb-0 fw-bold d-flex align-items-center"><i class="bi bi-buildings-fill text-primary me-2"></i>Institutional Mapping</h2>
+            <p class="text-secondary small mt-1 mb-0">Regional Offices and the Kendriya Vidyalaya master list ({{ total_kvs }} KVs).</p>
+        </div>
+        {% include "_superuser_nav.html" %}
+    </div>
+
+    {% if msg %}<div class="alert alert-success py-2">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="alert alert-danger py-2">{{ err }}</div>{% endif %}
+
+    <div class="alert alert-info small">
+        <i class="bi bi-info-circle me-1"></i><strong>KV Code</strong> is the registered KVS code of a Vidyalaya.
+        <strong>CBSE School Code</strong> is the separate code printed in CBSE result files. They are different identifiers;
+        the CBSE School Code is optional here and only helps users confirm which KV a result file belongs to.
+    </div>
+
+    <div class="row g-4">
+        <div class="col-xl-4">
+            <div class="card shadow-sm border-0 rounded-4">
+                <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">Regional Offices</span>
+                    <button class="btn btn-sm btn-outline-primary" data-region='{"id":0,"name":"","code":"","is_active":true}'><i class="bi bi-plus"></i> Add</button>
+                </div>
+                <div class="list-group list-group-flush" style="max-height:560px;overflow:auto">
+                    <a class="list-group-item list-group-item-action d-flex justify-content-between {% if not region_id %}active{% endif %}" href="/superuser/institutions">All regions <span>{{ total_kvs }}</span></a>
+                    {% for r in regions %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center {% if region_id == r.id %}active{% endif %}">
+                        <a class="text-reset text-decoration-none flex-grow-1" href="/superuser/institutions?region_id={{ r.id }}">{{ r.name }} {% if not r.is_active %}<span class="badge bg-secondary">inactive</span>{% endif %}</a>
+                        <span class="me-2 small">{{ region_counts.get(r.id, 0) }}</span>
+                        <button class="btn btn-sm btn-link p-0 {{ 'text-white' if region_id == r.id else '' }}" title="Edit" data-region='{{ {"id": r.id, "name": r.name, "code": r.code, "is_active": r.is_active}|tojson }}'><i class="bi bi-pencil"></i></button>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 rounded-4 mt-4">
+                <div class="card-header bg-transparent fw-semibold">Import KV master list (CSV)</div>
+                <div class="card-body">
+                    <p class="small text-muted">Columns: <code>{{ csv_headers|join(', ') }}</code>. Rows are matched by <code>kv_code</code> (created or updated).
+                        The <code>region</code> column accepts the Regional Office name or code. If any row is invalid, nothing is imported.</p>
+                    <form method="post" action="/superuser/institutions/import" enctype="multipart/form-data" class="d-flex flex-column gap-2">
+                        <input class="form-control form-control-sm" type="file" name="file" accept=".csv,text/csv" required>
+                        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-upload me-1"></i>Import CSV</button>
+                    </form>
+                    <div class="d-flex gap-2 mt-2">
+                        <a class="btn btn-sm btn-outline-secondary" href="/superuser/institutions/template.csv"><i class="bi bi-file-earmark-arrow-down"></i> Template</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="/superuser/institutions/export.csv"><i class="bi bi-download"></i> Export current list</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-8">
+            <div class="card shadow-sm border-0 rounded-4">
+                <div class="card-header bg-transparent d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                    <form class="d-flex gap-2" method="get" action="/superuser/institutions">
+                        <input type="hidden" name="region_id" value="{{ region_id }}">
+                        <input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Search name, KV Code, CBSE code" style="width:260px">
+                        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
+                    </form>
+                    <button class="btn btn-sm btn-primary" data-kv='{{ {"id": 0, "kv_code": "", "name": "", "region_id": region_id, "cbse_school_code": "", "state": "", "is_active": true}|tojson }}'><i class="bi bi-plus"></i> Add KV</button>
+                </div>
+                <div class="table-responsive" style="max-height:720px">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light" style="position:sticky;top:0"><tr><th>KV Code</th><th>Kendriya Vidyalaya</th><th>Regional Office</th><th>CBSE School Code</th><th>State</th><th></th></tr></thead>
+                        <tbody>
+                        {% for k in kvs %}
+                        <tr class="{{ '' if k.is_active else 'text-muted' }}">
+                            <td class="fw-semibold">{{ k.kv_code }}</td>
+                            <td>{{ k.name }}{% if not k.is_active %} <span class="badge bg-secondary">inactive</span>{% endif %}</td>
+                            <td>{{ k.region.name if k.region else '' }}</td>
+                            <td>{{ k.cbse_school_code or '—' }}</td>
+                            <td>{{ k.state }}</td>
+                            <td class="text-end text-nowrap">
+                                <button class="btn btn-sm btn-link p-0 me-2" title="Edit" data-kv='{{ {"id": k.id, "kv_code": k.kv_code, "name": k.name, "region_id": k.region_id, "cbse_school_code": k.cbse_school_code or "", "state": k.state or "", "is_active": k.is_active}|tojson }}'><i class="bi bi-pencil"></i></button>
+                                <form method="post" action="/superuser/kvs/{{ k.id }}/delete" class="d-inline" onsubmit="return confirm('Delete KV {{ k.kv_code }} from the master list?')">
+                                    <button class="btn btn-sm btn-link p-0 text-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No KVs here yet. Import the KV master list (CSV) or add KVs individually.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="regionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="/superuser/regions/save">
+        <div class="modal-header"><h5 class="modal-title">Regional Office</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="id" id="rgId">
+            <label class="form-label small">Name</label><input class="form-control mb-2" name="name" id="rgName" required maxlength="120">
+            <label class="form-label small">Code</label><input class="form-control mb-2" name="code" id="rgCode" maxlength="30" placeholder="e.g. PATNA">
+            <label class="form-label small">Status</label><select class="form-select" name="is_active" id="rgActive"><option value="1">Active</option><option value="0">Inactive</option></select>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save</button></div>
+    </form></div>
+</div>
+
+<div class="modal fade" id="kvModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="/superuser/kvs/save">
+        <div class="modal-header"><h5 class="modal-title">Kendriya Vidyalaya</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="id" id="kvIdF">
+            <div class="row g-2">
+                <div class="col-5"><label class="form-label small">Registered KV Code</label><input class="form-control" name="kv_code" id="kvCodeF" required maxlength="20"></div>
+                <div class="col-7"><label class="form-label small">CBSE School Code (optional)</label><input class="form-control" name="cbse_school_code" id="kvSchoolF" maxlength="10" inputmode="numeric"></div>
+                <div class="col-12"><label class="form-label small">Name</label><input class="form-control" name="name" id="kvNameF" required maxlength="255"></div>
+                <div class="col-7"><label class="form-label small">Regional Office</label><select class="form-select" name="region_id" id="kvRegionF" required>{% for r in regions %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></div>
+                <div class="col-5"><label class="form-label small">State</label><input class="form-control" name="state" id="kvStateF" maxlength="100"></div>
+                <div class="col-12"><label class="form-label small">Status</label><select class="form-select" name="is_active" id="kvActiveF"><option value="1">Active</option><option value="0">Inactive</option></select></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save</button></div>
+    </form></div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    var rm = new bootstrap.Modal(document.getElementById('regionModal'));
+    var km = new bootstrap.Modal(document.getElementById('kvModal'));
+    document.querySelectorAll('[data-region]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var r = JSON.parse(b.getAttribute('data-region'));
+            document.getElementById('rgId').value = r.id || '';
+            document.getElementById('rgName').value = r.name;
+            document.getElementById('rgCode').value = r.code;
+            document.getElementById('rgActive').value = r.is_active ? '1' : '0';
+            rm.show();
+        });
+    });
+    document.querySelectorAll('[data-kv]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var k = JSON.parse(b.getAttribute('data-kv'));
+            document.getElementById('kvIdF').value = k.id || '';
+            document.getElementById('kvCodeF').value = k.kv_code;
+            document.getElementById('kvNameF').value = k.name;
+            document.getElementById('kvSchoolF').value = k.cbse_school_code;
+            document.getElementById('kvStateF').value = k.state;
+            if (k.region_id) document.getElementById('kvRegionF').value = k.region_id;
+            document.getElementById('kvActiveF').value = k.is_active ? '1' : '0';
+            km.show();
+        });
+    });
+})();
+</script>
+{% endblock %}

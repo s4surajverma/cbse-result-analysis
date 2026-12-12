@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Result Reports{% endblock %}
+
+{% block content %}
+{% set cu = request.state.user %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-file-earmark-spreadsheet"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Result Reports</h1>
+            <p class="page-hero-subtitle">Regional Office {{ cu.region.name if cu.region else '' }} &middot; result-analysis tables and Excel workbooks for one academic year &middot; prepared on this device</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <a href="/ro" class="btn btn-outline-custom btn-sm"><i class="bi bi-diagram-3 me-1"></i>Regional Analysis</a>
+        <a href="/ro/data" class="btn btn-outline-custom btn-sm"><i class="bi bi-hdd-stack me-1"></i>Regional Data</a>
+    </div>
+</header>
+
+<section class="glass-card-static mb-3 fade-in-up">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label-custom" for="rpYear">Academic year</label>
+            <select class="form-select" id="rpYear"><option>Loading…</option></select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label-custom">Class shown below</label>
+            <div class="btn-group w-100" role="group" aria-label="Class">
+                <input type="radio" class="btn-check" name="rpClass" id="rpX" value="CLASS_X" checked>
+                <label class="btn btn-outline-custom" for="rpX" id="rpXLabel">Class X</label>
+                <input type="radio" class="btn-check" name="rpClass" id="rpXII" value="CLASS_XII">
+                <label class="btn btn-outline-custom" for="rpXII" id="rpXIILabel">Class XII</label>
+            </div>
+        </div>
+        <div class="col-md-4 small text-muted" id="rpContext"><span id="rpContextText">Pass % = passed ÷ appeared; P.I. from main-5 grades.</span></div>
+    </div>
+</section>
+
+<section class="glass-card-static mb-3 fade-in-up" id="rpDownloads" hidden>
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-download"></i>Download Excel reports</h2>
+        <button class="btn btn-outline-custom btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#rpLetterhead" aria-expanded="false"><i class="bi bi-pencil-square me-1"></i>Letterhead &amp; signatories</button></div>
+    <div class="collapse mb-3" id="rpLetterhead">
+        <div class="border rounded-3 p-3">
+            <div class="row g-2">
+                <div class="col-md-6"><label class="form-label-custom" for="lhOffice">Office line</label><input class="form-control form-control-sm" id="lhOffice" maxlength="160" placeholder="REGIONAL OFFICE …"></div>
+                <div class="col-md-6"><label class="form-label-custom" for="lhAddress">Address line</label><input class="form-control form-control-sm" id="lhAddress" maxlength="160" placeholder="Postal address of the Regional Office"></div>
+                <div class="col-md-6"><label class="form-label-custom" for="lhSig1">Signatory (left)</label><input class="form-control form-control-sm" id="lhSig1" maxlength="80" placeholder="Assistant Commissioner"></div>
+                <div class="col-md-6"><label class="form-label-custom" for="lhSig2">Signatory (right)</label><input class="form-control form-control-sm" id="lhSig2" maxlength="80" placeholder="Deputy Commissioner"></div>
+            </div>
+            <div class="d-flex gap-2 align-items-center mt-2"><button class="btn btn-primary-custom btn-sm" id="lhSave" type="button">Save</button><span class="small text-muted" id="lhState">Saved in this browser and printed on every report sheet.</span></div>
+        </div>
+    </div>
+    <div class="download-grid">
+        {% for key, letter, title, sub in [
+            ('overview', 'A', 'Result analysis overview', 'Class X & XII of every KV on one sheet'),
+            ('analysis', 'B', 'RO-level result analysis', 'Summary, KV-wise, subject toppers, streams'),
+            ('tables', 'C', 'Consolidated result tables', 'Tables 10 A – 10 M and 12 A – 12 N'),
+            ('subject_X', 'D', 'Subject-wise analysis — X', 'Every KV, boys / girls / total, per subject'),
+            ('subject_XII', 'E', 'Subject-wise analysis — XII', 'Every KV, boys / girls / total, per subject'),
+            ('pi_X', 'F', 'Subject-wise P.I. ranking — X', 'KVs ranked by subject P.I.'),
+            ('pi_XII', 'G', 'Subject-wise P.I. ranking — XII', 'KVs ranked by subject P.I.'),
+            ('all', '⇩', 'All reports (.zip)', 'Workbooks A – G together')] %}
+        <button type="button" class="download-tile" data-dl="{{ key }}" disabled><span class="dt-letter">{{ letter }}</span><span><span class="dt-title d-block">{{ title }}</span><span class="dt-sub">{{ sub }}</span></span></button>
+        {% endfor %}
+    </div>
+    <div class="small mt-2" id="rpDlState"></div>
+</section>
+
+<div id="rpReport"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/ro-common.js?v={{ static_version }}"></script>
+<script src="/static/js/ro-reports.js?v={{ static_version }}"></script>
+{% endblock %}

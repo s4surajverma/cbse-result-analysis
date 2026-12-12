@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Regional Analysis{% endblock %}
+
+{% block content %}
+{% set cu = request.state.user %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-diagram-3"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Regional Analysis</h1>
+            <p class="page-hero-subtitle">Regional Office {{ cu.region.name if cu.region else '' }} &middot; one academic year and one class at a time &middot; institutional aggregates analysed on this device</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <a href="/ro/data" class="btn btn-outline-custom btn-sm"><i class="bi bi-hdd-stack me-1"></i>Regional Data</a>
+    </div>
+</header>
+
+{% if notice %}<div class="alert-custom mb-3"><i class="bi bi-info-circle me-2"></i>{{ notice }}</div>{% endif %}
+
+<section class="glass-card-static mb-3 fade-in-up">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label-custom" for="roYear">Academic year</label>
+            <select class="form-select" id="roYear"><option>Loading…</option></select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label-custom">Class</label>
+            <div class="btn-group w-100" role="group" aria-label="Class">
+                <input type="radio" class="btn-check" name="roClass" id="roX" value="CLASS_X" checked>
+                <label class="btn btn-outline-custom" for="roX" id="roXLabel">Class X</label>
+                <input type="radio" class="btn-check" name="roClass" id="roXII" value="CLASS_XII">
+                <label class="btn btn-outline-custom" for="roXII" id="roXIILabel">Class XII</label>
+            </div>
+        </div>
+        <div class="col-md-4 small text-muted" id="roContext">Regional figures never mix academic years or classes.</div>
+    </div>
+</section>
+
+<section class="glass-card-static mb-3 fade-in-up" id="roYearOverview" hidden></section>
+<div id="roAnalysis"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/ro-common.js?v={{ static_version }}"></script>
+<script src="/static/js/ro-analysis.js?v={{ static_version }}"></script>
+{% endblock %}

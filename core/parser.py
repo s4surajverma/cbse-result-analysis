@@ -48,39 +48,32 @@ def marks_to_grade(marks):
         return "E"    # 0-32: E grade (Failed in this subject)
 
 
+_GRADE_TOKEN = re.compile(r"^(A1|A2|B1|B2|C1|C2|D1|D2|D|E|E1|E2)$")
+
+
 def _detect_marks_line_format(tokens, num_subject_codes):
     """
-    Detect whether the marks line is in 2025 format (marks + grades) or
+    Detect whether a marks line is in 2025 format (marks + grades) or
     2026 format (marks only).
 
-    2025: tokens alternate — digit, alpha, digit, alpha, ...
-          Token count ≈ 2 × num_subject_codes
-    2026: tokens are all numeric
-          Token count ≈ 1 × num_subject_codes
+    2025: marks and grades alternate — 077 B2 066 C2 …  (≈ 2 tokens per subject)
+    2026: marks only — 073 087 037 …                    (1 token per subject)
 
-    Returns: '2025' or '2026'
+    Returns '2025', '2026', or None when the line cannot tell — e.g. an absent
+    candidate's line "AB AB AB …" has no marks at all. The caller must then
+    look at the next candidate instead of fixing the file's format on it.
     """
     if not tokens or num_subject_codes == 0:
-        return '2025'  # default fallback
-
-    # Count how many tokens are purely numeric
-    numeric_count = sum(1 for t in tokens if t.isdigit())
-
-    # If ALL tokens are numeric -> 2026 format (marks only)
-    if numeric_count == len(tokens):
-        return '2026'
-
-    # If roughly half are numeric and half are alpha -> 2025 format (marks + grades)
-    # Also handle cases where there might be trailing tokens
-    alpha_count = len(tokens) - numeric_count
-    if alpha_count >= num_subject_codes * 0.5:
+        return None
+    numeric = sum(1 for t in tokens if t.isdigit())
+    if numeric == 0:
+        return None
+    grades = sum(1 for t in tokens if _GRADE_TOKEN.match(t.upper()))
+    if len(tokens) > num_subject_codes and grades >= max(1, numeric * 0.5):
         return '2025'
-
-    # Default: if most tokens are numeric, assume 2026
-    if numeric_count >= len(tokens) * 0.8:
+    if len(tokens) <= num_subject_codes:
         return '2026'
-
-    return '2025'
+    return '2025' if grades else '2026'
 
 
 def parse_cbse_file_content(content: str):
@@ -224,11 +217,15 @@ def parse_cbse_file_content(content: str):
         if marks_line:
             m_tokens = marks_line.split()
 
-            # Auto-detect format from the first student's marks line
+            # Auto-detect the file's format from the first marks line that contains marks
+            # (an absent candidate's "AB AB …" line cannot tell the format).
             if detected_format is None:
                 detected_format = _detect_marks_line_format(m_tokens, len(subject_codes))
+            # Until the format is known, read the line by its token count: one token per
+            # subject = marks only; two per subject = marks + grade.
+            line_format = detected_format or ('2026' if len(m_tokens) <= len(subject_codes) else '2025')
 
-            if detected_format == '2026':
+            if line_format == '2026':
                 # ── 2026 Format: marks only, one token per subject ──
                 for idx in range(len(subject_codes)):
                     if idx < len(m_tokens):

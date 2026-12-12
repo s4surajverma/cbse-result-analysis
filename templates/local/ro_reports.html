@@ -1,0 +1,177 @@
+{# Regional Office result reports for one class of one academic year (core/ro_reports.py).
+   Rendered on the RO user's device. Names appear only in the honours lists (toppers ≥ 90%, all-A1, subject toppers). #}
+{% set G = r.grades %}{% set BANDS = r.bands %}{% set BL = r.band_labels %}
+{% macro n(v) %}{{ v|format_number if v is not none else '—' }}{% endmacro %}
+{% macro result_cells(f) %}{% if not f.registered %}<td class="text-center text-muted" colspan="11">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ f.comp }}</td><td class="text-center">{{ f.fail }}</td><td class="text-center fw-semibold">{{ n(f.pass_pct) }}</td>{% for b in BANDS %}<td class="text-center">{{ f.bands[b] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}{% endmacro %}
+{% macro grade_cells(f) %}{% if not f.registered %}<td class="text-center text-muted" colspan="13">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center fw-semibold">{{ n(f.pass_pct) }}</td>{% for g in G %}<td class="text-center">{{ f.grades[g] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}{% endmacro %}
+{% macro bg_rows(lead_cols, fig, cells, cls='') %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }} {{ cls }}">{% if loop.first %}{{ lead_cols }}{% endif %}<td class="text-center small">{{ lab }}</td>{{ cells(fig[k]) }}</tr>{% endfor %}{% endmacro %}
+{% macro result_table(rows, total, title) %}
+<div class="matrix-wrap" style="max-height:70vh"><table class="table table-dark-custom table-report mb-0">
+<thead><tr><th rowspan="2" class="text-center">Sl.</th><th rowspan="2">Name of the KV</th><th rowspan="2">State</th><th rowspan="2" class="text-center">B/G</th><th colspan="4" class="text-center">No. of students</th><th rowspan="2" class="text-center">Pass %</th><th colspan="5" class="text-center">Passed students securing</th><th rowspan="2" class="text-center">P.I.</th></tr>
+<tr><th class="text-center">App.</th><th class="text-center">Pass</th><th class="text-center">Comp</th><th class="text-center">Fail</th>{% for b in BANDS %}<th class="text-center">{{ BL[b] }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for k in rows %}{% set lead %}<td rowspan="3" class="text-center">{{ k.sl }}</td><td rowspan="3" class="fw-semibold">{{ k.name }}</td><td rowspan="3" class="small">{{ k.state }}</td>{% endset %}{{ bg_rows(lead, k.fig, result_cells) }}{% else %}<tr><td colspan="15" class="text-center text-muted">Not applicable — no candidates.</td></tr>{% endfor %}
+{% if total %}{% set lead %}<td rowspan="3" colspan="3" class="fw-bold">{{ r.region_label }}</td>{% endset %}{{ bg_rows(lead, total, result_cells, 'row-total') }}{% endif %}
+</tbody></table></div>
+{% endmacro %}
+{% macro grade_table(rows, total) %}
+<div class="matrix-wrap" style="max-height:70vh"><table class="table table-dark-custom table-report mb-0">
+<thead><tr><th class="text-center">Sl.</th><th>Name of the KV</th><th class="text-center">B/G</th><th class="text-center">Appeared</th><th class="text-center">Qualified</th><th class="text-center">Pass %</th>{% for g in G %}<th class="text-center">{{ g }}</th>{% endfor %}<th class="text-center">P.I.</th></tr></thead>
+<tbody>
+{% for k in rows %}{% set lead %}<td rowspan="3" class="text-center">{{ k.sl }}</td><td rowspan="3" class="fw-semibold">{{ k.name }}</td>{% endset %}{{ bg_rows(lead, k.fig, grade_cells) }}{% else %}<tr><td colspan="16" class="text-center text-muted">Not applicable — no candidates.</td></tr>{% endfor %}
+{% if total %}{% set lead %}<td rowspan="3" colspan="2" class="fw-bold">{{ r.region_label }}</td>{% endset %}{{ bg_rows(lead, total, grade_cells, 'row-total') }}{% endif %}
+</tbody></table></div>
+{% endmacro %}
+{% macro bg_statement(rows, total) %}
+<div class="matrix-wrap" style="max-height:70vh"><table class="table table-dark-custom table-report mb-0">
+<thead><tr><th rowspan="2" class="text-center">Sl.</th><th rowspan="2">Name of the KV</th><th colspan="3" class="text-center">Appeared</th><th colspan="5" class="text-center">Passed</th></tr>
+<tr><th class="text-center">Boys</th><th class="text-center">Girls</th><th class="text-center">Total</th><th class="text-center">Boys</th><th class="text-center">%</th><th class="text-center">Girls</th><th class="text-center">%</th><th class="text-center">Total</th></tr></thead>
+<tbody>{% for k in rows %}{% set f = k.fig %}<tr><td class="text-center">{{ k.sl }}</td><td>{{ k.name }}</td><td class="text-center">{{ f.B.appeared }}</td><td class="text-center">{{ f.G.appeared }}</td><td class="text-center">{{ f.T.appeared }}</td><td class="text-center">{{ f.B.passed }}</td><td class="text-center">{{ n(f.B.pass_pct) if f.B.appeared else '—' }}</td><td class="text-center">{{ f.G.passed }}</td><td class="text-center">{{ n(f.G.pass_pct) if f.G.appeared else '—' }}</td><td class="text-center">{{ f.T.passed }}</td></tr>{% endfor %}
+{% if total %}<tr class="row-total"><td colspan="2" class="fw-bold">{{ r.region_label }}</td><td class="text-center">{{ total.B.appeared }}</td><td class="text-center">{{ total.G.appeared }}</td><td class="text-center">{{ total.T.appeared }}</td><td class="text-center">{{ total.B.passed }}</td><td class="text-center">{{ n(total.B.pass_pct) }}</td><td class="text-center">{{ total.G.passed }}</td><td class="text-center">{{ n(total.G.pass_pct) }}</td><td class="text-center">{{ total.T.passed }}</td></tr>{% endif %}
+</tbody></table></div>
+{% endmacro %}
+{% macro toppers_table(rows) %}
+<div class="matrix-wrap" style="max-height:60vh"><table class="table table-dark-custom mb-0">
+<thead><tr><th class="text-center">Position</th><th>Name of the KV</th><th>Name of the student</th>{% if c.class_level == 'CLASS_XII' %}<th>Stream</th>{% endif %}<th class="text-center">Marks</th><th class="text-center">%</th></tr></thead>
+<tbody>{% for t in rows %}<tr><td class="text-center fw-semibold">{{ t.position }}</td><td>{{ t.kv }}</td><td>{{ t.name }} <span class="text-muted small">[{{ t.roll_no }}]</span></td>{% if c.class_level == 'CLASS_XII' %}<td class="small">{{ t.stream }}</td>{% endif %}<td class="text-center">{{ t.total }}</td><td class="text-center">{{ n(t.pct) }}</td></tr>{% else %}<tr><td colspan="6" class="text-center text-muted">NIL</td></tr>{% endfor %}</tbody></table></div>
+{% endmacro %}
+
+{% set T = c.total.T %}
+<div class="row g-3 mb-3">
+    {% for label, val, sub, icon, tile in [
+        ('KVs with data', c.coverage.with_data ~ ' / ' ~ c.coverage.total_kvs, (c.coverage.missing|length) ~ ' without data', 'bi-buildings', 'tile-blue'),
+        ('Appeared', T.appeared, T.passed ~ ' passed · ' ~ T.comp ~ ' comp · ' ~ T.fail ~ ' fail', 'bi-people', 'tile-indigo'),
+        ('Pass %', n(T.pass_pct) ~ '%', 'P.I. ' ~ n(T.pi), 'bi-patch-check', 'tile-green'),
+        ('≥ 90% students', T.n90, (c.lists['100']|length) ~ ' KVs with 100% result', 'bi-star', 'tile-amber')] %}
+    <div class="col-6 col-xl-3"><div class="metric-card"><span class="icon-tile lg round {{ tile }}"><i class="bi {{ icon }}"></i></span>
+        <div class="mc-body"><div class="mc-value">{{ val }}</div><div class="mc-label">{{ label }}</div><div class="mc-meta">{{ sub }}</div></div></div></div>
+    {% endfor %}
+</div>
+{% if c.excluded %}<div class="alert-custom alert-error small mb-3"><strong>Not included:</strong>{% for e in c.excluded %} {{ e.name }} — {{ e.reason }}{% if not loop.last %};{% endif %}{% endfor %}</div>{% endif %}
+{% if c.formats|length > 1 %}<div class="alert-custom small mb-3"><i class="bi bi-exclamation-triangle text-warning me-1"></i>Files in this view use different gazette formats (CBSE-issued grades and grades derived from marks).</div>{% endif %}
+
+<div class="report-layout">
+<nav class="report-nav" aria-label="Report sections">
+    {% set code = c.code %}
+    {% set items = [('ov', code ~ ' A', 'Overall result'), ('gr', code ~ ' B', 'Grade-wise result'), ('sb', code ~ ' C', 'Subject-wise result'), ('bg', code ~ ' D', 'Boys / Girls statement'), ('tp', code ~ ' E', 'Toppers (≥ 90%)'), ('a1', code ~ ' F', 'All A1 students'), ('ls', code ~ ' G–K', 'KVs by pass %'), ('cm', code ~ ' L/M', 'Three-year comparison')] %}
+    {% if c.class_level == 'CLASS_XII' %}{% set items = items + [('st', '12 A1–E4', 'Stream-wise')] %}{% endif %}
+    {% set items = items + [('kvs', code ~ ' P/Q', 'Subject-wise per KV'), ('stp', '', 'Subject toppers')] %}
+    {% for id, tag, label in items %}
+    <button type="button" class="report-nav-item {% if loop.first %}active{% endif %}" data-rsec="{{ id }}"><span>{{ label }}</span>{% if tag %}<small>{{ tag }}</small>{% endif %}</button>
+    {% endfor %}
+</nav>
+<div class="report-body min-w-0">
+
+<section class="glass-card-static mb-3" data-rpane="ov">
+    <div class="card-head"><h2><i class="bi bi-table"></i>Overall result of the region — {{ c.exam }} {{ c.label }}</h2><span class="small text-muted">Table {{ c.code }} A</span></div>
+    {{ result_table(c.kvs, c.total) }}
+    <p class="method-note mt-2 mb-0">Pass % = passed ÷ appeared (compartment is not counted as pass). Marks bands count passed students by main-5 percentage. P.I. = N×W ÷ (total grades × 8) × 100 over main-5 grades.</p>
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="gr" hidden>
+    <div class="card-head"><h2><i class="bi bi-bar-chart-steps"></i>Grade-wise result (main-5 subject grades)</h2><span class="small text-muted">Table {{ c.code }} B</span></div>
+    {{ grade_table(c.kvs, c.total) }}
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="sb" hidden>
+    <div class="card-head"><h2><i class="bi bi-book"></i>Subject-wise result of the region</h2><span class="small text-muted">Table {{ c.code }} C</span></div>
+    <div class="matrix-wrap" style="max-height:70vh"><table class="table table-dark-custom table-report mb-0">
+    <thead><tr><th class="text-center">Sl.</th><th>Subject</th><th class="text-center">B/G</th><th class="text-center">Appeared</th><th class="text-center">Passed</th><th class="text-center">Pass %</th>{% for g in G %}<th class="text-center">{{ g }}</th>{% endfor %}<th class="text-center">Total grades</th><th class="text-center">N×W</th><th class="text-center">P.I.</th></tr></thead>
+    <tbody>{% for s in c.subjects %}{% set si = loop.index %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}{% set f = s.total[k] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }}">{% if loop.first %}<td rowspan="3" class="text-center">{{ si }}</td><td rowspan="3" class="fw-semibold"><a href="#" class="subj-open" data-code="{{ s.code }}">{{ s.label }}</a></td>{% endif %}<td class="text-center small">{{ lab }}</td>{% if not f.registered %}<td colspan="15" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for g in G %}<td class="text-center">{{ f.grades[g] }}</td>{% endfor %}<td class="text-center">{{ f.entries }}</td><td class="text-center">{{ n(f.nxw) }}</td><td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+    <p class="method-note mt-2 mb-0">Click a subject to see every KV's result in it (Table {{ c.code }} P) and the subject-wise P.I. ranking of KVs (Table {{ c.code }} Q).</p>
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="bg" hidden>
+    <div class="card-head"><h2><i class="bi bi-gender-ambiguous"></i>Statement of students appeared and passed (Boys / Girls)</h2><span class="small text-muted">Table {{ c.code }} D</span></div>
+    {{ bg_statement(c.kvs, c.total) }}
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="tp" hidden>
+    <div class="card-head"><h2><i class="bi bi-trophy"></i>Toppers of the region (≥ 90%, main-5)</h2><span class="small text-muted">{{ c.toppers|length }} students · Table {{ c.code }} E</span></div>
+    {% if c.class_level == 'CLASS_XII' %}
+    <div class="btn-group btn-group-sm mb-2 flex-wrap" role="group" aria-label="Stream">
+        <button type="button" class="btn btn-outline-custom active" data-tstream="all">All streams ({{ c.toppers|length }})</button>
+        {% for s in r.streams %}<button type="button" class="btn btn-outline-custom" data-tstream="{{ s }}">{{ s }} ({{ c.toppers_by_stream.get(s, [])|length }})</button>{% endfor %}
+    </div>
+    <div data-tlist="all">{{ toppers_table(c.toppers) }}</div>
+    {% for s in r.streams %}<div data-tlist="{{ s }}" hidden>{{ toppers_table(c.toppers_by_stream.get(s, [])) }}</div>{% endfor %}
+    {% else %}{{ toppers_table(c.toppers) }}{% endif %}
+    <p class="method-note mt-2 mb-0">Passed students with a main-5 percentage of 90% or more. Equal marks share a position (1, 2, 2, 4).</p>
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="a1" hidden>
+    <div class="card-head"><h2><i class="bi bi-award"></i>Students who secured A1 in all subjects</h2><span class="small text-muted">{{ c.all_a1|length }} students · Table {{ c.code }} F</span></div>
+    <div class="matrix-wrap" style="max-height:60vh"><table class="table table-dark-custom mb-0"><thead><tr><th class="text-center">Sl.</th><th>Name of the KV</th><th>Student</th><th class="text-center">%</th></tr></thead>
+    <tbody>{% for a in c.all_a1 %}<tr><td class="text-center">{{ a.sl }}</td><td>{{ a.kv }}</td><td>{{ a.name }} <span class="text-muted small">[{{ a.roll_no }}]</span></td><td class="text-center">{{ n(a.pct) }}</td></tr>{% else %}<tr><td colspan="4" class="text-center text-muted">NIL</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="ls" hidden>
+    <div class="card-head"><h2><i class="bi bi-list-check"></i>KVs by pass percentage</h2><span class="small text-muted">Table {{ c.code }} G – K{% if r.both_100 %} · 12 N{% endif %}</span></div>
+    <div class="row g-3">
+        {% for key, label in [('100', '100% result'), ('90', 'Pass % 90 and above'), ('80', 'Pass % 80 and above'), ('70', 'Pass % 70 and above'), ('60', 'Pass % 60 and above')] %}
+        <div class="col-md-6 col-xxl-4"><div class="border rounded-3 p-3 h-100">
+            <div class="d-flex justify-content-between"><strong>{{ label }}</strong><span class="badge bg-secondary">{{ c.lists[key]|length }} of {{ c.kvs|length }}</span></div>
+            <ol class="small mb-0 mt-2 ps-3 kv-list">{% for k in c.lists[key] %}<li>{{ k.name }} <span class="text-muted">{{ n(k.pass_pct) }}%</span></li>{% else %}<li class="text-muted list-unstyled">NIL</li>{% endfor %}</ol>
+        </div></div>
+        {% endfor %}
+        {% if r.classes.CLASS_X and r.classes.CLASS_XII %}
+        <div class="col-md-6 col-xxl-4"><div class="border rounded-3 p-3 h-100">
+            <div class="d-flex justify-content-between"><strong>100% in both Class X and XII</strong><span class="badge bg-secondary">{{ r.both_100|length }}</span></div>
+            <ol class="small mb-0 mt-2 ps-3 kv-list">{% for k in r.both_100 %}<li>{{ k.name }}</li>{% else %}<li class="text-muted list-unstyled">NIL</li>{% endfor %}</ol>
+        </div></div>
+        {% endif %}
+    </div>
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="cm" hidden>
+    {% set cm = c.comparison %}
+    <div class="card-head"><h2><i class="bi bi-calendar3-range"></i>Comparison with the last three years — pass %</h2><span class="small text-muted">Table {{ c.code }} L / M</span></div>
+    <div class="row g-3 mb-3">{% for y in cm.years %}<div class="col-md-4"><div class="border rounded-3 p-3 h-100 text-center">
+        <div class="small text-muted">Board exam {{ y }}</div>
+        <div class="fs-4 fw-bold">{{ (n(cm.region[loop.index0]) ~ '%') if cm.region[loop.index0] is not none else '—' }}</div>
+        <div class="small">{% if cm.kvs_100[loop.index0] is not none %}{{ cm.kvs_100[loop.index0] }} KVs with 100% · {{ cm.kvs_with_data[loop.index0] }} KVs with data{% else %}No data stored for this year{% endif %}</div>
+    </div></div>{% endfor %}</div>
+    <div class="matrix-wrap" style="max-height:60vh"><table class="table table-dark-custom mb-0"><thead><tr><th class="text-center">Sl.</th><th>Name of the KV</th>{% for y in cm.years %}<th class="text-center">{{ y }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in cm.rows %}<tr><td class="text-center">{{ row.sl }}</td><td>{{ row.name }}</td>{% for v in row['values'] %}<td class="text-center">{{ n(v) if v is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    <tr class="row-total"><td colspan="2" class="fw-bold">{{ r.region_label }}</td>{% for v in cm.region %}<td class="text-center fw-bold">{{ n(v) if v is not none else '—' }}</td>{% endfor %}</tr></tbody></table></div>
+    <p class="method-note mt-2 mb-0">Earlier years are filled from the regional data stored on this device (“—” = not stored). For a full multi-year analysis use <a href="/ro/history">Historical Comparison</a>.</p>
+</section>
+
+{% if c.class_level == 'CLASS_XII' %}
+<section class="glass-card-static mb-3" data-rpane="st" hidden>
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-signpost-split"></i>Stream-wise result</h2>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Stream">{% for s in c.streams %}<button type="button" class="btn btn-outline-custom {% if loop.first %}active{% endif %}" data-stream="{{ s.name }}">{{ s.name }} ({{ s.kvs|length }})</button>{% endfor %}</div></div>
+    {% for s in c.streams %}
+    <div data-streampane="{{ s.name }}" {% if not loop.first %}hidden{% endif %}>
+        {% if s.total %}
+        <div class="small text-muted mb-2">Appeared {{ s.total.T.appeared }} · passed {{ s.total.T.passed }} · pass % {{ n(s.total.T.pass_pct) }} · P.I. {{ n(s.total.T.pi) }} · Table 12 A{{ loop.index }} / B{{ loop.index }} / D{{ loop.index }}</div>
+        {{ result_table(s.kvs, s.total) }}
+        <h6 class="fw-semibold mt-3">Grade-wise</h6>
+        {{ grade_table(s.kvs, s.total) }}
+        {% else %}<p class="text-muted mb-0">Not applicable — no {{ s.name }} candidates in the region.</p>{% endif %}
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+
+<section class="glass-card-static mb-3" data-rpane="kvs" hidden>
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-grid-3x3-gap"></i>Subject-wise result per KV and P.I. ranking</h2>
+        <select class="form-select form-select-sm" id="rpSubject" style="width:auto;min-width:260px"><option value="">Choose a subject…</option>{% for s in c.subjects %}<option value="{{ s.code }}">{{ s.label }} · {{ s.total.T.appeared }} candidates</option>{% endfor %}</select></div>
+    <div id="rpSubjectDetail"><p class="small text-muted mb-0">Choose a subject to see each KV's boys / girls / total result (Table {{ c.code }} P) and the KVs ranked by subject P.I. (Table {{ c.code }} Q).</p></div>
+</section>
+
+<section class="glass-card-static mb-3" data-rpane="stp" hidden>
+    <div class="card-head"><h2><i class="bi bi-trophy"></i>Subject-wise toppers of the region</h2></div>
+    <div class="matrix-wrap" style="max-height:65vh"><table class="table table-dark-custom mb-0"><thead><tr><th>Subject</th><th class="text-center">Marks</th><th>Student</th><th>Name of the KV</th></tr></thead>
+    <tbody>{% for t in c.subject_toppers %}{% for s in t.students %}<tr>{% if loop.first %}<td rowspan="{{ t.students|length }}" class="fw-semibold">{{ t.label }}</td><td rowspan="{{ t.students|length }}" class="text-center fw-bold">{{ t.marks }}</td>{% endif %}<td>{{ s.name }} <span class="text-muted small">[{{ s.roll_no }}]</span>{% if s.stream %} <span class="small text-muted">· {{ s.stream }}</span>{% endif %}</td><td>{{ s.kv }}</td></tr>{% endfor %}{% else %}<tr><td colspan="4" class="text-center text-muted">NIL</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+{% if c.coverage.missing %}
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-database-dash"></i>KVs without {{ c.label }} data for {{ r.academic_year }} ({{ c.coverage.missing|length }})</h2><a class="link" href="/ro/data">Add data</a></div>
+    <div class="small">{% for k in c.coverage.missing %}<span class="chip me-1 mb-1">{{ k.name }} <span class="text-muted">· {{ k.kv_code }}</span></span>{% endfor %}</div>
+</section>
+{% endif %}
+</div>
+</div>

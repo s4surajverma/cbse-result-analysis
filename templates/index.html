@@ -2,8 +2,8 @@
 {% block title %}Dashboard{% endblock %}
 
 {% block content %}
-{% set _sid = request.session.get("session_id") if request and request.session else None %}
-{% set _ud = user_data.get(_sid, {}) if _sid else {} %}
+{# Rendered on the user's device: workspace_data is the locally stored dataset #}
+{% set _ud = workspace_data or {} %}
 
 {# Per-class counts straight from the parsed gazette (no recalculation of PI etc.) #}
 {% set st = namespace(x_total=0, x_pass=0, x_comp=0, x_boys=0, x_girls=0, xii_total=0, xii_pass=0, xii_comp=0, xii_boys=0, xii_girls=0) %}
@@ -247,15 +247,15 @@
 <div class="callout mt-3 fade-in-up">
     <span class="icon-tile tile-green"><i class="bi bi-shield-lock"></i></span>
     <div>
-        <strong>Your data never leaves your network.</strong>
-        All uploaded CBSE Text files and Excel Templates are parsed and processed entirely within your local server session.
-        <strong>No result data is stored in any database or sent to any external server.</strong>
-        Data is held in volatile in-memory session storage and is automatically cleared when the server restarts or your session expires.
+        <strong>Your result data is processed locally on your device and is never uploaded to our servers.</strong>
+        CBSE result text files and Excel templates are read and analysed inside your browser.
+        Datasets are saved only in this browser on this device &mdash; they do not synchronise to other devices, browsers or accounts &mdash;
+        and remain until you delete them from the Upload page.
         <div class="chip-row">
-            <span class="chip chip-success"><i class="bi bi-check2"></i>Zero server-side persistence</span>
-            <span class="chip chip-success"><i class="bi bi-check2"></i>No external data transfer</span>
-            <span class="chip chip-success"><i class="bi bi-check2"></i>Volatile in-memory session only</span>
-            <span class="chip chip-success"><i class="bi bi-check2"></i>Auto-cleared on session end</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Processed in your browser</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Never uploaded to the server</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Stored only on this device</span>
+            <span class="chip chip-success"><i class="bi bi-check2"></i>Delete anytime</span>
         </div>
     </div>
 </div>

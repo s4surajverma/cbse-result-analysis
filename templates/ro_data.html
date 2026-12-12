@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Regional Data{% endblock %}
+
+{% block content %}
+{% set cu = request.state.user %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-hdd-stack"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Regional Data</h1>
+            <p class="page-hero-subtitle">Regional Office {{ cu.region.name if cu.region else '' }} &middot; result files of all KVs in your region &middot; KVs identified from the files &middot; no KV registration needed</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <a href="/ro" class="btn btn-primary-custom btn-sm"><i class="bi bi-diagram-3 me-1"></i>Regional Analysis</a>
+    </div>
+</header>
+
+<div id="roAlert"></div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-cloud-arrow-up"></i>Add result files</h2></div>
+            <div class="upload-zone mb-2 d-block" id="roDrop" style="cursor:pointer">
+                <input type="file" id="roFiles" accept=".txt,text/plain,.xlsx" multiple class="visually-hidden">
+                <div class="upload-icon"><i class="bi bi-files"></i></div>
+                <div class="upload-text">Click or drag &amp; drop one or many CBSE gazette .txt files</div>
+                <div class="upload-hint">Class X and Class XII · one or several KVs per file · any number of files · filled shift-mapping .xlsx files can be added with them</div>
+                <div class="upload-hint mt-1"><i class="bi bi-shield-lock me-1"></i>Files are read on this device and nothing is uploaded. Only KV-level totals are kept, plus the honours lists (students with 90% or more, all-A1 students and subject toppers: name, roll no. and marks) — no other student records.</div>
+            </div>
+            <p class="small text-muted mb-2">Each school is identified by the <strong>CBSE School Code and name printed in the file</strong> — no KV master list or KV registration is needed.
+                You can shorten a KV’s name, and add its state and sponsoring agency, in the stored list below.</p>
+            <p class="small text-muted mb-0"><i class="bi bi-diagram-2 me-1"></i><strong>Two-shift Vidyalaya?</strong> Choose “Two shifts” on its row and download the mapping file.
+                The KV marks each student’s shift (the same file also works in the KV’s own Advanced Analysis). Add the returned file together with the result file, and the
+                school is stored as (S1) and (S2).</p>
+        </section>
+    </div>
+    <div class="col-lg-5 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-hdd"></i>Storage on this device</h2></div>
+            <div class="kv-row"><span class="k">KVs known on this device</span><span class="v" id="stKvs">—</span></div>
+            <div class="kv-row"><span class="k">Datasets stored</span><span class="v" id="stCount">—</span></div>
+            <div class="kv-row"><span class="k">Device storage used by this site</span><span class="v" id="stUsed">—</span></div>
+            <div class="kv-row"><span class="k">Persistent storage</span><span class="v" id="stPersist">—</span></div>
+            <p class="small text-muted mt-2 mb-2">Stored data stays in this browser on this device; it does not synchronise to other devices or other RO users.</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-outline-custom btn-sm" id="roBackup"><i class="bi bi-download me-1"></i>Download backup</button>
+                <label class="btn btn-outline-custom btn-sm mb-0"><i class="bi bi-upload me-1"></i>Restore backup<input type="file" id="roRestore" accept=".json,application/json" hidden></label>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="glass-card-static mb-3 fade-in-up" id="roQueueCard" hidden>
+    <div class="card-head flex-wrap gap-2">
+        <h2><i class="bi bi-list-check"></i>Review and save</h2>
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-outline-custom btn-sm" id="qMaps" disabled><i class="bi bi-file-earmark-zip me-1"></i>Mapping files for two-shift schools</button>
+            <button class="btn btn-outline-custom btn-sm" id="qClear">Clear list</button>
+            <button class="btn btn-primary-custom btn-sm" id="qSave" disabled><i class="bi bi-save me-1"></i>Save ready</button>
+        </div>
+    </div>
+    <div class="small text-muted mb-2" id="qProgress"></div>
+    <div class="file-queue" id="roQueue"></div>
+</section>
+
+<section class="glass-card-static mb-3 fade-in-up">
+    <div class="card-head flex-wrap gap-2">
+        <h2><i class="bi bi-collection"></i>Stored datasets</h2>
+        <div class="d-flex gap-2 align-items-center">
+            <select class="form-select form-select-sm" id="stYear" style="width:auto"></select>
+            <button class="btn btn-danger-custom btn-sm" id="stDelYear"><i class="bi bi-trash me-1"></i>Delete year</button>
+        </div>
+    </div>
+    <div class="small mb-2" id="stCoverage"></div>
+    <div id="roStored"><div class="text-muted small">Loading…</div></div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/ro-common.js?v={{ static_version }}"></script>
+<script src="/static/js/ro-data.js?v={{ static_version }}"></script>
+{% endblock %}

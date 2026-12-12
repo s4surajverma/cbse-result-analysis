@@ -1,0 +1,157 @@
+{# Regional historical comparison — one class, 2–5 academic years (core/ro_history.py). Institutional aggregates only. #}
+{% macro n(v) %}{{ v|format_number if v is not none else '—' }}{% endmacro %}
+{% macro delta(v, kind='num', invert=False) -%}
+{%- if v is none -%}<span class="delta-flat">—</span>
+{%- else -%}{%- set positive = (v > 0) != invert -%}
+<span class="{{ 'delta-flat' if v == 0 else ('delta-up' if positive else 'delta-down') }}">{{ '+' if v > 0 else '' }}{{ v|format_number }}{% if kind == 'pct' %}<small> pts</small>{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}
+{% macro trend_icon(t) -%}
+{%- if t == 'rising' %}<i class="bi bi-arrow-up-right" title="Rising every year"></i>{% elif t == 'falling' %}<i class="bi bi-arrow-down-right" title="Falling every year"></i>{% elif t == 'mixed' %}<i class="bi bi-arrow-left-right" title="Mixed"></i>{% elif t == 'flat' %}<i class="bi bi-dash" title="Unchanged"></i>{% else %}—{% endif -%}
+{%- endmacro %}
+{% set Y = h.years %}{% set last = Y[-1] %}{% set prev = Y[-2] %}{% set L = h.labels %}
+
+<div class="callout mb-3">
+    <span class="icon-tile tile-blue"><i class="bi bi-calendar3-range"></i></span>
+    <div class="small">
+        <strong>{{ h.class_label }} · {{ L|join(', ') }}</strong>{% if h.region_name %} · Regional Office {{ h.region_name }}{% endif %}{% if h.grouped %} · related subjects grouped{% endif %}.
+        Each academic year is analysed independently with the rules of the single-year regional analysis; only the yearly results are compared.
+        KVs with data: {% for p in Y %}{{ p.exam_year }} — {{ p.kvs }} of {{ h.total_kvs }}{% if not loop.last %}, {% endif %}{% endfor %}.
+        {% if h.mixed_grading %}<br><i class="bi bi-exclamation-triangle text-warning me-1"></i>The selected years include different gazette formats (CBSE-issued grades and grades derived from marks).{% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    {% for key, label, icon, tile, kind in [('pi','Regional P.I.','bi-speedometer','tile-indigo','num'), ('pass_pct','Pass %','bi-patch-check','tile-green','pct'), ('appeared','Appeared','bi-people','tile-blue','count'), ('n90','Students ≥ 90%','bi-star','tile-amber','count')] %}
+    {% set v = last.region.T[key] %}{% set pv = prev.region.T[key] %}
+    <div class="col-6 col-xl-3"><div class="metric-card"><span class="icon-tile lg round {{ tile }}"><i class="bi {{ icon }}"></i></span>
+        <div class="mc-body"><div class="mc-value">{{ n(v) }}{{ '%' if kind == 'pct' else '' }}</div><div class="mc-label">{{ label }} · {{ last.exam_year }}</div>
+        <div class="mc-meta">{% if prev.kvs and last.kvs %}{{ delta((v - pv)|round(2), kind) }} vs {{ prev.exam_year }}{% else %}&nbsp;{% endif %}</div></div></div></div>
+    {% endfor %}
+</div>
+
+<div class="report-layout">
+<nav class="report-nav" aria-label="Comparison sections">
+    {% set items = [('ov', 'Regional trends', ''), ('kvs', 'Year-wise tables', 'region · pass % · 100%'), ('kv', 'KV-wise trends', h.kv_rows|length ~ ' KVs'), ('sb', 'Subject-wise', h.subjects|length ~ ' subjects')] %}
+    {% if h.streams %}{% set items = items + [('st', 'Stream-wise', h.streams|length ~ ' streams')] %}{% endif %}
+    {% set items = items + [('in', 'Observations', '')] %}
+    {% for id, label, tag in items %}<button type="button" class="report-nav-item {% if loop.first %}active{% endif %}" data-hsec="{{ id }}"><span>{{ label }}</span>{% if tag %}<small>{{ tag }}</small>{% endif %}</button>{% endfor %}
+</nav>
+<div class="report-body min-w-0">
+
+<div data-hpane="ov">
+<div class="row g-3 mb-3">
+    <div class="col-xxl-6"><section class="glass-card-static h-100"><div class="card-head"><h2><i class="bi bi-graph-up"></i>Regional P.I. and pass %</h2></div>
+        {{ line_chart(L, [{'name': 'P.I.', 'values': Y|map(attribute='region')|map(attribute='T')|map(attribute='pi')|list}, {'name': 'Pass %', 'values': Y|map(attribute='region')|map(attribute='T')|map(attribute='pass_pct')|list}, {'name': 'Average %', 'values': Y|map(attribute='region')|map(attribute='T')|map(attribute='avg_pct')|list}], aria='Regional PI and pass percentage by year') }}</section></div>
+    <div class="col-xxl-6"><section class="glass-card-static h-100"><div class="card-head"><h2><i class="bi bi-buildings"></i>KVs with 100% result and high achievers</h2></div>
+        {{ line_chart(L, [{'name': 'KVs with 100%', 'values': Y|map(attribute='kvs_100')|list}, {'name': 'KVs with data', 'values': Y|map(attribute='kvs')|list}, {'name': 'Share ≥ 90% (%)', 'values': Y|map(attribute='region')|map(attribute='T')|map(attribute='p90')|list}], y_floor=0, aria='KVs with full result and share of high achievers by year') }}</section></div>
+</div>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-table"></i>Regional results by year</h2><span class="small text-muted">Δ = latest year minus comparison year</span></div>
+    <div class="table-responsive"><table class="table table-dark-custom mb-0">
+        <thead><tr><th>Measure</th>{% for l in L %}<th class="text-center">{{ l }}</th>{% endfor %}<th class="text-center">Δ vs {{ prev.exam_year }}</th><th class="text-center">Δ vs {{ L[0] }}</th><th class="text-center">Trend</th></tr></thead>
+        <tbody>{% for m in h.overview %}<tr><td>{{ m.label }}</td>{% for v in m['values'] %}<td class="text-center">{{ n(v) }}{{ '%' if m.kind == 'pct' and v is not none else '' }}</td>{% endfor %}
+        {% if m.key in ['registered', 'appeared'] %}<td class="text-center">{{ n(m.d_prev) }}</td><td class="text-center">{{ n(m.d_first) }}</td>{% else %}<td class="text-center">{{ delta(m.d_prev, m.kind, m.invert) }}</td><td class="text-center">{{ delta(m.d_first, m.kind, m.invert) }}</td>{% endif %}<td class="text-center">{{ trend_icon(m.trend) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="method-note mt-2 mb-0">Pass % = passed ÷ appeared; P.I. = N×W ÷ (main-5 grades × 8) × 100, pooled over all KVs with data. Coverage can differ between years — compare with the “KVs with data” row.</p>
+</section>
+</div>
+
+<div data-hpane="kvs" hidden>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-table"></i>Regional result by year (Boys / Girls / Total)</h2></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th rowspan="2">Year</th><th rowspan="2" class="text-center">KVs</th><th rowspan="2" class="text-center">B/G</th><th colspan="4" class="text-center">No. of students</th><th rowspan="2" class="text-center">Pass %</th><th colspan="5" class="text-center">Passed students securing</th><th rowspan="2" class="text-center">P.I.</th></tr>
+        <tr><th class="text-center">App.</th><th class="text-center">Pass</th><th class="text-center">Comp</th><th class="text-center">Fail</th>{% for b in h.bands %}<th class="text-center">{{ h.band_labels[b] }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for p in Y %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}{% set f = p.region[k] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }}">{% if loop.first %}<td rowspan="3" class="fw-semibold">{{ p.exam_year }}</td><td rowspan="3" class="text-center">{{ p.kvs }}</td>{% endif %}<td class="text-center small">{{ lab }}</td>{% if not f.registered %}<td colspan="11" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ f.comp }}</td><td class="text-center">{{ f.fail }}</td><td class="text-center fw-semibold">{{ n(f.pass_pct) }}</td>{% for b in h.bands %}<td class="text-center">{{ f.bands[b] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+</section>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-bar-chart-steps"></i>Grade-wise result of the region by year</h2></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th>Year</th><th class="text-center">B/G</th><th class="text-center">Appeared</th><th class="text-center">Qualified</th><th class="text-center">Pass %</th>{% for g in h.grades %}<th class="text-center">{{ g }}</th>{% endfor %}<th class="text-center">P.I.</th></tr></thead>
+        <tbody>{% for p in Y %}{% for k, lab in [('B','B'),('G','G'),('T','Tot')] %}{% set f = p.region[k] %}<tr class="{{ 'bg-tot' if k == 'T' else '' }}">{% if loop.first %}<td rowspan="3" class="fw-semibold">{{ p.exam_year }}</td>{% endif %}<td class="text-center small">{{ lab }}</td>{% if not f.registered %}<td colspan="13" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for g in h.grades %}<td class="text-center">{{ f.grades[g] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+</section>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-calendar3-range"></i>Pass % of each KV by year and KVs with 100% result</h2></div>
+    <div class="row g-3 mb-3">{% for p in Y %}<div class="col"><div class="border rounded-3 p-2 text-center h-100"><div class="small text-muted">{{ p.exam_year }}</div><div class="fs-5 fw-bold">{{ p.kvs_100 }}</div><div class="small">KVs with 100% of {{ p.kvs }}</div></div></div>{% endfor %}</div>
+    <div class="matrix-wrap" style="max-height:60vh"><table class="table table-dark-custom mb-0"><thead><tr><th class="text-center">Sl.</th><th>Name of the KV</th>{% for l in L %}<th class="text-center">{{ l }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in h.kv_rows %}<tr><td class="text-center">{{ loop.index }}</td><td>{{ r.name }}</td>{% for cl in r.cells %}<td class="text-center">{{ n(cl.pass_pct) if cl else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    <tr class="row-total"><td colspan="2">{{ h.region_label }}</td>{% for p in Y %}<td class="text-center">{{ n(p.region.T.pass_pct) if p.kvs else '—' }}</td>{% endfor %}</tr></tbody></table></div>
+</section>
+</div>
+
+<div data-hpane="kv" hidden>
+<section class="glass-card-static mb-3">
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-buildings"></i>KV-wise trends</h2>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input class="form-control form-control-sm" id="rhSearch" placeholder="Search KV" style="width:180px" autocomplete="off">
+            <select class="form-select form-select-sm" id="rhStatus" style="width:auto"><option value="">All KVs</option><option value="improved">Improved</option><option value="declined">Declined</option><option value="stable">Stable</option><option value="n/a">Not comparable</option></select>
+            <div class="btn-group btn-group-sm" role="group" aria-label="KV metric">
+                <button type="button" class="btn btn-outline-custom active" data-kvm="pi">P.I.</button>
+                <button type="button" class="btn btn-outline-custom" data-kvm="pass">Pass %</button>
+                <button type="button" class="btn btn-outline-custom" data-kvm="rank">Rank</button>
+                <button type="button" class="btn btn-outline-custom" data-kvm="app">Appeared</button>
+                <button type="button" class="btn btn-outline-custom" data-kvm="n90">≥ 90%</button>
+            </div>
+        </div>
+    </div>
+    <div class="matrix-wrap" style="max-height:70vh"><table class="table table-dark-custom mb-0" id="rhKvTable">
+        <thead><tr><th class="sticky-col">Kendriya Vidyalaya</th>{% for l in L %}<th class="text-center">{{ l }}</th>{% endfor %}<th class="text-center">Δ P.I.</th><th class="text-center">Δ Pass %</th><th class="text-center">Δ Rank</th><th class="text-center">Status</th><th class="text-center">Trend</th></tr></thead>
+        <tbody>{% for r in h.kv_rows %}<tr data-name="{{ r.name|lower }} {{ r.kv_code|lower }}" data-status="{{ r.status }}">
+            <td class="sticky-col">{{ r.name }} <small class="text-muted">{{ r.kv_code }}</small>{% if r.always_100 %} <span class="badge bg-success" title="100% result in every selected year">100% every year</span>{% endif %}{% if r.small %} <span class="badge bg-secondary">small cohort</span>{% endif %}</td>
+            {% for cl in r.cells %}<td class="text-center">{% if cl %}<span data-m="pi">{{ n(cl.pi) }}</span><span data-m="pass" hidden>{{ n(cl.pass_pct) }}%</span><span data-m="rank" hidden>{{ cl.rank }}<small class="text-muted">/{{ cl.of }}</small></span><span data-m="app" hidden>{{ cl.appeared }}</span><span data-m="n90" hidden>{{ cl.n90 }}</span>{% else %}<span class="cell-na">—</span>{% endif %}</td>{% endfor %}
+            <td class="text-center">{{ delta(r.d_pi) }}</td><td class="text-center">{{ delta(r.d_pass, 'pct') }}</td><td class="text-center">{% if r.d_rank is none %}—{% elif r.d_rank > 0 %}<span class="delta-up">▲ {{ r.d_rank }}</span>{% elif r.d_rank < 0 %}<span class="delta-down">▼ {{ -r.d_rank }}</span>{% else %}<span class="delta-flat">0</span>{% endif %}</td>
+            <td class="text-center">{% if r.status == 'improved' %}<span class="status-pill ok">Improved</span>{% elif r.status == 'declined' %}<span class="status-pill err">Declined</span>{% elif r.status == 'stable' %}<span class="status-pill info">Stable</span>{% else %}<span class="cell-na">—</span>{% endif %}</td>
+            <td class="text-center">{{ trend_icon(r.trend) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="method-note mt-2 mb-0">Δ compares {{ last.exam_year }} with {{ prev.exam_year }}. Status: improved / declined when the KV's P.I. changes by at least {{ h.thresholds.change|format_number }} points. Rank = position by P.I. among the KVs with data that year (▲ = moved up).</p>
+</section>
+</div>
+
+<div data-hpane="sb" hidden>
+<section class="glass-card-static mb-3">
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-book"></i>Subject-wise regional results</h2>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Subject metric">
+            <button type="button" class="btn btn-outline-custom active" data-subj-metric="pi">P.I.</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="pass">Pass %</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="app">Appeared</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="kvs">KVs</button>
+            <button type="button" class="btn btn-outline-custom" data-subj-metric="a1">A1</button>
+        </div></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom mb-0">
+        <thead><tr><th class="sticky-col">Subject</th>{% for l in L %}<th class="text-center">{{ l }}</th>{% endfor %}<th class="text-center">Δ P.I.</th><th class="text-center">Δ Pass %</th><th class="text-center">Trend</th></tr></thead>
+        <tbody>{% for s in h.subjects %}<tr><td class="sticky-col">{{ s.name }} <small class="text-muted">{{ s.code }}</small></td>
+            {% for f in s.figs %}<td class="text-center">{% if f %}<span data-m="pi">{{ n(f.pi) }}</span><span data-m="pass" hidden>{{ n(f.pass_pct) }}%</span><span data-m="app" hidden>{{ f.appeared }}</span><span data-m="kvs" hidden>{{ s.kvs[loop.index0] }}</span><span data-m="a1" hidden>{{ f.a1 }}</span>{% else %}<span class="cell-na">—</span>{% endif %}</td>{% endfor %}
+            <td class="text-center">{{ delta(s.d_pi) }}</td><td class="text-center">{{ delta(s.d_pass, 'pct') }}</td><td class="text-center">{{ trend_icon(s.trend) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="method-note mt-2 mb-0">Regional subject P.I. and pass % pool every KV offering the subject that year.{% if h.grouped %} Grouped lines combine related subject codes.{% endif %}</p>
+</section>
+</div>
+
+{% if h.streams %}
+<div data-hpane="st" hidden>
+<section class="glass-card-static mb-3">
+    <div class="card-head"><h2><i class="bi bi-signpost-split"></i>Stream-wise regional results</h2></div>
+    <div class="matrix-wrap"><table class="table table-dark-custom table-report mb-0">
+        <thead><tr><th>Stream</th><th>Year</th><th class="text-center">KVs</th><th class="text-center">Appeared</th><th class="text-center">Pass</th><th class="text-center">Comp</th><th class="text-center">Fail</th><th class="text-center">Pass %</th>{% for b in h.bands %}<th class="text-center">{{ h.band_labels[b] }}</th>{% endfor %}<th class="text-center">P.I.</th></tr></thead>
+        <tbody>{% for st in h.streams %}{% for cl in st.cells %}<tr>{% if loop.first %}<td rowspan="{{ st.cells|length }}" class="fw-semibold">{{ st.name }}</td>{% endif %}<td>{{ L[loop.index0] }}</td>{% if cl %}{% set f = cl.T %}<td class="text-center">{{ cl.kvs }}</td><td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ f.comp }}</td><td class="text-center">{{ f.fail }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for b in h.bands %}<td class="text-center">{{ f.bands[b] }}</td>{% endfor %}<td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% else %}<td colspan="12" class="text-center text-muted">No candidates</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody>
+    </table></div>
+</section>
+</div>
+{% endif %}
+
+<div data-hpane="in" hidden>
+<div class="row g-3 mb-2">
+    <div class="col-xxl-6"><section class="glass-card-static h-100"><div class="card-head"><h2><i class="bi bi-clipboard-data"></i>Observations</h2><span class="tag-obs">Data</span></div>
+        <ul class="obs-list">{% for o in h.observations %}<li><i class="bi bi-dot text-primary"></i><span>{{ o }}</span></li>{% else %}<li class="text-muted">No observations.</li>{% endfor %}</ul></section></div>
+    <div class="col-xxl-6"><section class="glass-card-static h-100"><div class="card-head"><h2><i class="bi bi-search"></i>Patterns that may warrant academic review</h2><span class="tag-int">Interpretation</span></div>
+        {% if h.review %}<ul class="obs-list">{% for o in h.review %}<li><i class="bi bi-flag text-warning"></i><span>{{ o }}</span></li>{% endfor %}</ul>{% else %}<p class="small text-muted mb-0">No pattern meets the review rules.</p>{% endif %}
+        <p class="method-note mt-2 mb-0">KV movements are listed for KVs with at least {{ h.thresholds.small }} appeared candidates. They show where to look; they do not explain causes.</p></section></div>
+</div>
+{% for p in Y if p.excluded %}<div class="alert-custom alert-error small mb-2"><strong>{{ p.exam_year }} — not included:</strong>{% for e in p.excluded %} {{ e.name }} — {{ e.reason }}{% if not loop.last %};{% endif %}{% endfor %}</div>{% endfor %}
+</div>
+
+</div>
+</div>
