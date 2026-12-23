@@ -101,7 +101,7 @@ def _kv_history_export(args):
     from core import history_excel
     comp, cls, mode = _kv_comparison(args)
     name, data = history_excel.kv_workbook(comp, args.get("kv_name", ""), "Class X" if cls == "CLASS_X" else "Class XII",
-                                           mode, args.get("region_name", ""))
+                                           mode, args.get("region_name", ""), args.get("format") or "xlsx")
     return {"file_b64": base64.b64encode(data).decode("ascii"), "filename": name}
 
 
@@ -122,17 +122,22 @@ def _ro_history(args):
     return {"html": local_engine.render_fragment("local/ro_history.html", {"h": h}), "labels": h["labels"]}
 
 
+def _letterhead(args):
+    """The letterhead lines and signatories the RO has filled in (Result Reports); empty ones are left out."""
+    lh = args.get("letterhead") or {}
+    out = {k: str(lh.get(k) or "").strip()[:160] for k in ("org", "office", "address") if str(lh.get(k) or "").strip()}
+    sig = [str(s).strip()[:80] for s in (lh.get("signatories") or []) if str(s).strip()]
+    if sig:
+        out["signatories"] = sig[:4]
+    return out
+
+
 @command("ro_history_export")
 def _ro_history_export(args):
     import base64
     from core import history_excel
     h = _ro_history_comp(args)
-    lh = args.get("letterhead") or {}
-    letterhead = {k: str(lh.get(k) or "").strip()[:160] for k in ("office", "address") if str(lh.get(k) or "").strip()}
-    sig = [str(s).strip()[:80] for s in (lh.get("signatories") or []) if str(s).strip()]
-    if sig:
-        letterhead["signatories"] = sig[:4]
-    name, data = history_excel.ro_workbook(h, letterhead)
+    name, data = history_excel.ro_workbook(h, _letterhead(args), args.get("format") or "xlsx")
     return {"file_b64": base64.b64encode(data).decode("ascii"), "filename": name}
 
 
@@ -257,9 +262,11 @@ def _ro_state(args):
 
 @command("ro_analyze")
 def _ro_analyze(args):
+    from core import regional
     st = _ro_state(args)
     a = st["analysis"]
-    html = local_engine.render_fragment("local/ro_analysis.html", {"a": a, "region_name": args.get("region_name", "")})
+    html = local_engine.render_fragment("local/ro_analysis.html", {
+        "a": a, "mx": regional.subject_matrix(a), "region_name": args.get("region_name", "")})
     return {"html": html, "coverage": a["coverage"], "count": len(a["rankings"])}
 
 
@@ -273,6 +280,17 @@ def _ro_kv_detail(args):
     d = regional.kv_detail(st["analysis"], kid, st["profiles"][kid])
     html = local_engine.render_fragment("local/ro_kv_detail.html", {"d": d, "a": st["analysis"]})
     return {"html": html}
+
+
+@command("ro_analysis_export")
+def _ro_analysis_export(args):
+    """One section, one KV, a comparison or everything of the regional analysis as Excel or PDF."""
+    import base64
+    from core import ro_analysis_export
+    st = _ro_state(args)
+    name, data = ro_analysis_export.export(st, str(args["scope"]), args.get("format"), kv_ids=args.get("kv_ids"),
+                                           region_name=str(args.get("region_name") or ""), letterhead=_letterhead(args))
+    return {"file_b64": base64.b64encode(data).decode("ascii"), "filename": name}
 
 
 @command("ro_compare")
@@ -347,11 +365,24 @@ def _ro_report_subject(args):
 
 @command("ro_report_export")
 def _ro_report_export(args):
+    """One of the reports A – G (which) or one section of the page (section, and code for one subject) as Excel or PDF."""
     import base64
     from core import ro_excel
-    rep = _with_letterhead(_report_state(args), args.get("letterhead"))
-    name, data = ro_excel.report_files(rep, args.get("which") or "all")
+    rep, fmt = _with_letterhead(_report_state(args), args.get("letterhead")), args.get("format") or "xlsx"
+    if args.get("section"):
+        name, data = ro_excel.section_file(rep, args.get("class_level"), args["section"], fmt, args.get("code"))
+    else:
+        name, data = ro_excel.report_files(rep, args.get("which"), fmt)
     return {"file_b64": base64.b64encode(data).decode("ascii"), "filename": name}
+
+
+@command("zip_export")
+def _zip_export(args):
+    """Files made before, together in one .zip; a name may start with a folder."""
+    import base64
+    from core.report_xlsx import zip_bytes
+    data = zip_bytes([(str(f["name"]), base64.b64decode(f["file_b64"])) for f in args["files"]])
+    return {"file_b64": base64.b64encode(data).decode("ascii"), "filename": str(args["filename"])}
 
 
 @command("ro_year_overview")

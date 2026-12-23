@@ -6,8 +6,10 @@ Excel reports of the historical (multi-year) comparisons:
 
 Both use the report styling of core/report_xlsx.py.
 """
+import datetime
+
 from core import result_figures as RF
-from core.report_xlsx import Sheet, fmt_num, index_sheet, merge, new_workbook, workbook_bytes
+from core.report_xlsx import Sheet, fmt_num, index_sheet, merge, new_workbook, report_file
 
 BG = (("B", "B"), ("G", "G"), ("T", "Tot"))
 BAND_HEAD = ["33% to 44.9%", "45% to 59.9%", "60% to 74.9%", "75% to 89.9%", "90% & above"]
@@ -74,7 +76,7 @@ def _overview_sheet(wb, lh, title, labels, overview, head):
 # KV historical comparison
 # ---------------------------------------------------------------------------
 
-def kv_workbook(c, kv_name, class_label, calc_mode="main_5", region=""):
+def kv_workbook(c, kv_name, class_label, calc_mode="main_5", region="", fmt="xlsx"):
     labels = c["labels"]
     years = c["years"]
     span = f"{labels[0]} – {labels[-1]}"
@@ -218,7 +220,8 @@ def kv_workbook(c, kv_name, class_label, calc_mode="main_5", region=""):
     s.header_rows = None
     _sig(s, lh, [6, 120])
     safe = "".join(ch if ch.isalnum() else "_" for ch in str(kv_name or "KV"))[:40].strip("_") or "KV"
-    return f"Historical_Comparison_{safe}_{class_label.replace(' ', '_')}_{labels[0]}-{labels[-1]}.xlsx", workbook_bytes(wb)
+    return report_file(wb, f"Historical_Comparison_{safe}_{class_label.replace(' ', '_')}_{labels[0]}-{labels[-1]}", fmt,
+                       footer=f"{str(kv_name or '').upper() + ' · ' if kv_name else ''}prepared on {datetime.date.today():%d-%m-%Y}")
 
 
 def _trend_of(vals):
@@ -236,7 +239,7 @@ def _trend_of(vals):
 # Regional Office historical comparison
 # ---------------------------------------------------------------------------
 
-def ro_workbook(h, letterhead=None):
+def ro_workbook(h, letterhead=None, fmt="xlsx"):
     labels = h["labels"]
     lh = dict(letterhead or {})
     lh.setdefault("org", "KENDRIYA VIDYALAYA SANGATHAN")
@@ -331,4 +334,6 @@ def ro_workbook(h, letterhead=None):
     s.header_rows = None
     _sig(s, lh, [6, 120])
     region = (h["region_name"] or "REGION").upper().replace(" ", "_")
-    return f"RO_{region}_Historical_Comparison_{h['class_label'].replace(' ', '_')}_{labels[0]}-{labels[-1]}.xlsx", workbook_bytes(wb)
+    return report_file(wb, f"RO_{region}_Historical_Comparison_{h['class_label'].replace(' ', '_')}_{labels[0]}-{labels[-1]}", fmt,
+                       footer=f"{h['region_name'] + ' region · ' if h['region_name'] else ''}prepared on {datetime.date.today():%d-%m-%Y}",
+                       names={r["name"]: f"KV {r['kv_code']}" for r in h["kv_rows"]})

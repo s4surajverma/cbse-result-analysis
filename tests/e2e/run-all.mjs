@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 spawnSync('python', [path.join(here, 'make_fixtures.py')], { stdio: 'inherit' });
-const suites = ['guest.mjs', 'kv.mjs', 'ro.mjs', 'reports.mjs', 'storage.mjs'];
+const suites = ['guest.mjs', 'kv.mjs', 'ro.mjs', 'reports.mjs', 'storage.mjs', 'setup.mjs', 'account.mjs'];
 const results = [];
 for (const s of suites) {
   const t = Date.now();

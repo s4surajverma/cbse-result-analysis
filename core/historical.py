@@ -181,7 +181,7 @@ def summarize_year(students, class_level, meta=None, calc_mode="main_5", include
         "absent": s["total_absent"], "appeared": appeared,
         "passed": s["total_passed"], "comp": s["total_comp"], "er": s["total_essential_repeat"],
         "pass_pct": bgt["T"]["pass_pct"],                     # Pass / Appeared
-        "pass_incl_comp_pct": s["pass_percentage"],          # (Pass + Comp) / Appeared — as on KV Summary
+        "pass_incl_comp_pct": s["pass_incl_comp_percentage"],  # (Pass + Comp) / Appeared
         "clear_pass_pct": bgt["T"]["pass_pct"],
         "comp_rate": _pct(s["total_comp"], appeared),
         "er_rate": _pct(s["total_essential_repeat"], appeared),
@@ -192,7 +192,7 @@ def summarize_year(students, class_level, meta=None, calc_mode="main_5", include
         "all_a1": len(get_all_a1_students(calc, class_level)),
         "top_pct_main5": round(main5[0]["percentage"], 2) if main5 else 0.0,
         "top_pct_best5": round(best5[0]["percentage"], 2) if best5 else 0.0,
-        "top10_avg_main5": round(sum(t["percentage"] for t in main5) / len(main5), 2) if main5 else 0.0,
+        "top10_avg_main5": round(sum(t["percentage"] for t in main5[:10]) / len(main5[:10]), 2) if main5 else 0.0,
         "topper_name": (main5[0].get("name") or "") if (main5 and include_names) else "",
         "grades": {k: kv["grade_distribution"].get(k, 0) for k in GRADE_KEYS},
         "grade_share": {k: _pct(kv["grade_distribution"].get(k, 0), graded) for k in GRADE_KEYS},

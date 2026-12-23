@@ -20,6 +20,7 @@ import math
 import statistics
 
 from core import result_figures as RF
+from core.kv_names import add_short_names
 
 MIN_PROFILE_VERSION = 2
 
@@ -52,7 +53,23 @@ NOT_CLEARED_BANDS = [("zero", None, "0% (all cleared)"), (0, 2, "Up to 2%"), (2,
 HIGH_ACH_BANDS = [(20, None, "20% and above"), (10, 20, "10 – 19.99%"), (5, 10, "5 – 9.99%"),
                   (0, 5, "Above 0, below 5%"), ("zero", None, "None")]
 
+CLUSTERS = ("Higher PI, higher pass %", "Higher PI, lower pass %", "Lower PI, higher pass %", "Lower PI, lower pass %")
+
 PRIORITY_ORDER = {"High": 0, "Moderate": 1, "Monitor": 2, "No flag": 3}
+
+
+METHOD = [
+    ("Regional figures (student-weighted)", "calculated from the pooled counts of all KVs with data, as if the region were one school. "
+                                            "PI and pass % have the same meaning as on the KV Summary page."),
+    ("Average of KVs", "the simple mean of the KV values; every KV counts once, whatever its size."),
+    ("PI", "sum of grade points (A1 = 8 … D2 = 1, E = 0) ÷ (Main 5 grades × 8) × 100."),
+    ("Subject PI", "sum of grade points ÷ (graded entries in the subject × 8) × 100, over all KVs offering the subject. "
+                   "Subject pass % and failure rate are student-weighted."),
+    ("Pass %", "passed ÷ appeared. Pass % incl. Comp also counts compartment. Failure (E.R.) includes UFM cases."),
+    ("Students ≥ 90% and ≥ 95%", "Main 5 total of 450 or 475 and more out of 500, the same rule as the 90%+ Achievers page."),
+    ("Rank", "by PI, highest first. KVs with equal PI (to two decimals) share a rank and the next rank is skipped."),
+    ("Data used", "only the selected academic year and class. Each KV is one entry, and no student records are used on this page."),
+]
 
 
 class RegionAuthorizationError(PermissionError):
@@ -245,6 +262,7 @@ def analyze(institutions, datasets, class_level, exam_year):
             "all_a1": t["all_a1"], "top_pct": t.get("top_pct_main5", 0.0),
             "small_cohort": t["appeared"] < SMALL_COHORT,
         })
+    add_short_names(kv_rows)
 
     region_fig = RF.block_figures(region_block)
     R = region_fig["T"]
@@ -312,7 +330,7 @@ def analyze(institutions, datasets, class_level, exam_year):
         for r in kv_rows:
             s = next((x for x in kv_subjects[r["kv_id"]] if x["code"] == code), None)
             if s:
-                entries.append({"kv_id": r["kv_id"], "name": r["name"], "kv_code": r["kv_code"], "appeared": s["appeared"],
+                entries.append({"kv_id": r["kv_id"], "name": r["name"], "short": r["short"], "kv_code": r["kv_code"], "appeared": s["appeared"],
                                 "pi": s["pi"], "pass_pct": s["pass_pct"], "fail": s["fail"], "fail_rate": s["fail_rate"],
                                 "reliable": s["reliable"]})
         ranked = competition_ranks([e for e in entries if e["reliable"]])
@@ -344,23 +362,30 @@ def analyze(institutions, datasets, class_level, exam_year):
         r["d_pass_region"] = _r(r["pass_pct"] - region["pass_pct"])
         r["d_nc_region"] = _r(r["not_cleared_rate"] - region["not_cleared_rate"])
         r["d_p90_region"] = _r(r["p90"] - region["p90"])
-        flags = []
+        flags, keys = [], []
         if r["pi"] <= region["pi"] - PI_GAP:
+            keys.append("pi")
             flags.append(f"PI {r['pi']:g} is {abs(r['d_pi_region']):g} points below the regional PI ({region['pi']:g})")
         if r["pass_pct"] <= region["pass_pct"] - PASS_GAP:
+            keys.append("pass")
             flags.append(f"Pass % {r['pass_pct']:g} is {abs(r['d_pass_region']):g} points below the regional {region['pass_pct']:g}%")
         if r["not_cleared_rate"] >= region["not_cleared_rate"] + NOT_CLEARED_GAP:
+            keys.append("nc")
             flags.append(f"Compartment + E.R. rate {r['not_cleared_rate']:g}% vs regional {region['not_cleared_rate']:g}%")
         if r["p90"] <= region["p90"] - HIGH_ACH_GAP:
+            keys.append("p90")
             flags.append(f"Share of students ≥ 90% is {r['p90']:g}% vs regional {region['p90']:g}%")
         if len(weak) >= 2 or high_fail:
             parts = []
             if len(weak) >= 2:
                 parts.append(f"{len(weak)} subjects ≥ {SUBJECT_WEAK_GAP:g} PI points below their regional benchmark ({', '.join(r['weak_subjects'][:4])})")
             if high_fail:
-                parts.append("high subject failure rate in " + ", ".join(f"{s['subject']} ({s['fail_rate']:g}%)" for s in high_fail[:3]))
+                parts.append("High failure rate in " + ", ".join(f"{s['subject']} ({s['fail_rate']:g}%)" for s in high_fail[:3]))
             flags.append("; ".join(parts))
-        r["flags"] = flags
+            keys.append("subj")
+        r["flags"], r["flag_keys"] = flags, keys
+        failing = {s["code"]: f"{s['subject']} ({_fmt(s['fail_rate'])}% failed)" for s in high_fail}
+        r["weak_list"] = [failing.pop(s["code"], s["subject"]) for s in sorted(weak, key=lambda s: s["d_pi"])] + list(failing.values())
         n = len(flags)
         r["priority"] = "High" if n >= 3 else "Moderate" if n == 2 else "Monitor" if n == 1 else "No flag"
         r["pi_band"] = _band(r["pi"], PI_BANDS)
@@ -388,7 +413,7 @@ def analyze(institutions, datasets, class_level, exam_year):
         out = []
         for _, _, label in spec:
             members = [r for r in rankings if _band(r[key], spec) == label]
-            out.append({"label": label, "count": len(members), "kvs": [m["name"] for m in members]})
+            out.append({"label": label, "count": len(members), "kvs": [m["name"] for m in members], "rows": members})
         return out
 
     dist = {
@@ -399,9 +424,8 @@ def analyze(institutions, datasets, class_level, exam_year):
         "appeared": describe([r["appeared"] for r in rankings]),
         "pi_bands": bands("pi", PI_BANDS), "pass_bands": bands("pass_pct", PASS_BANDS),
         "nc_bands": bands("not_cleared_rate", NOT_CLEARED_BANDS), "ha_bands": bands("p90", HIGH_ACH_BANDS),
-        "clusters": [{"label": c, "kvs": [r["name"] for r in rankings if r["cluster"] == c]}
-                     for c in ("Higher PI, higher pass %", "Higher PI, lower pass %",
-                               "Lower PI, higher pass %", "Lower PI, lower pass %")],
+        "clusters": [{"label": c, "kvs": [r["name"] for r in rankings if r["cluster"] == c],
+                      "rows": [r for r in rankings if r["cluster"] == c]} for c in CLUSTERS],
         "outliers": _outliers(rankings),
     }
 
@@ -413,7 +437,7 @@ def analyze(institutions, datasets, class_level, exam_year):
         "kvs_with_any": sum(1 for r in rankings if r["n90"] > 0),
         "top3_share": _pct(top3, region["n90"]), "top3_appeared_share": _pct(sum(r["appeared"] for r in by_count[:3]), app),
         "top3_names": [r["name"] for r in by_count[:3] if r["n90"] > 0],
-        "scatter": [{"x": r["pi"], "y": r["p90"], "label": r["name"]} for r in rankings],
+        "scatter": [{"x": r["pi"], "y": r["p90"], "label": r["short"], "name": r["name"], "kv_id": r["kv_id"]} for r in rankings],
     }
     concentrated = []
     for r in rankings:
@@ -424,7 +448,7 @@ def analyze(institutions, datasets, class_level, exam_year):
             by_rate = s["fail_rate"] >= CONCENTRATED_FAIL_RATE and s["fail"] >= 3
             by_share = total_f >= 4 and share >= 50
             if by_rate or by_share:
-                concentrated.append({"kv_id": r["kv_id"], "name": r["name"], "subject": s["subject"], "fail": s["fail"],
+                concentrated.append({"kv_id": r["kv_id"], "name": r["name"], "short": r["short"], "subject": s["subject"], "fail": s["fail"],
                                      "appeared": s["appeared"], "fail_rate": s["fail_rate"], "share": share,
                                      "bench_fail_rate": s["bench_fail_rate"],
                                      "reason": "high failure rate" if by_rate else "concentration of the KV's failures"})
@@ -432,7 +456,7 @@ def analyze(institutions, datasets, class_level, exam_year):
     subj_list = sorted(sub.values(), key=lambda a: -a["appeared"])
     failures = {
         "by_rate": sorted(rankings, key=lambda r: (-r["not_cleared_rate"], -r["not_cleared"])),
-        "subjects_by_count": sorted([a for a in subj_list if a["fail"]], key=lambda a: -a["fail"])[:12],
+        "subjects_by_count": sorted([a for a in subj_list if a["fail"]], key=lambda a: -a["fail"]),
         "subjects_by_rate": sorted([a for a in subj_list if a["fail"] and a["appeared"] >= MIN_REGION_SUBJECT_N],
                                    key=lambda a: -a["fail_rate"])[:12],
         "concentrated": concentrated, "concentration": fconc,
@@ -446,7 +470,7 @@ def analyze(institutions, datasets, class_level, exam_year):
         "class_label": "Class X" if class_level == "CLASS_X" else "Class XII",
         "coverage": {"total_kvs": len(institutions), "with_data": len(included), "without_data": len(missing),
                      "pct": _pct(len(included), len(institutions)),
-                     "missing": [{"id": i["id"], "name": i.get("name", ""), "kv_code": i.get("kv_code", "")} for i in missing]},
+                     "missing": add_short_names([{"id": i["id"], "name": i.get("name", ""), "kv_code": i.get("kv_code", "")} for i in missing])},
         "excluded": excluded, "region": region, "kv_mean": kv_mean, "kv_median_pi": kv_median_pi,
         "grades": grades, "grade_share": grade_share, "buckets": buckets, "bucket_share": bucket_share,
         "gender": gender_out, "streams": sorted(streams.values(), key=lambda s: -s["appeared"]),
@@ -463,6 +487,9 @@ def analyze(institutions, datasets, class_level, exam_year):
                        "weights": WEIGHTS},
     }
     analysis["insights"] = _insights(analysis)
+    analysis["bucket_labels"] = dict(RF.BAND_LABELS)
+    analysis["chart_pi"] = [{"value": r["pi"], "label": r["short"], "name": r["name"], "rank": r["rank"], "kv_id": r["kv_id"]} for r in rankings]
+    analysis["method"] = METHOD
     return analysis
 
 
@@ -479,13 +506,23 @@ def _outliers(rows):
         lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
         for r in rows:
             if r[key] < lo or r[key] > hi:
-                out.append({"name": r["name"], "kv_id": r["kv_id"], "metric": label, "value": r[key],
+                out.append({"name": r["name"], "short": r["short"], "kv_id": r["kv_id"], "metric": label, "value": r[key],
                             "direction": "high" if r[key] > hi else "low", "fence": _r(hi if r[key] > hi else lo)})
     return out
 
 
 def _fmt(v):
     return f"{v:g}" if isinstance(v, (int, float)) else str(v)
+
+
+def _kvs(n, verb=("has", "have")):
+    return f"{n} KV{'' if n == 1 else 's'} {verb[0] if n == 1 else verb[1]}"
+
+
+def _some(items, n, sep=", "):
+    """The first n items, saying how many more there are."""
+    items = list(items)
+    return sep.join(items[:n]) + (f" and {len(items) - n} more" if len(items) > n else "") + "."
 
 
 def _insights(a):
@@ -495,7 +532,7 @@ def _insights(a):
     ranks = a["rankings"]
     if cov["without_data"]:
         obs.append(f"Regional figures cover {cov['with_data']} of {cov['total_kvs']} KVs ({_fmt(cov['pct'])}% coverage); "
-                   f"{cov['without_data']} KV(s) have no {a['class_label']} data for {a['exam_year']}.")
+                   f"{_kvs(cov['without_data'])} no {a['class_label']} data for {a['exam_year']}.")
     if not ranks:
         return {"observations": obs, "review": review}
     obs.append(f"Student-weighted regional PI is {_fmt(R['pi'])}; the average of KV PIs is {_fmt(a['kv_mean']['pi'])} "
@@ -505,43 +542,39 @@ def _insights(a):
     strong = [s for s in a["subjects"] if s["status"] == "strong"]
     attention = [s for s in a["subjects"] if s["status"] == "attention"]
     if strong:
-        obs.append("Subjects performing strongly across the region (PI ≥ " + _fmt(a["thresholds"]["strong_subject_gap"]) +
-                   " points above the all-subject average of " + _fmt(a["subject_avg_pi"]) + " with failure rate at or below average): " +
-                   ", ".join(f"{s['subject']} (PI {_fmt(s['pi'])}, {s['kvs']} KVs)" for s in strong[:6]) + ".")
+        obs.append(f"Strong subjects, PI {_fmt(a['thresholds']['strong_subject_gap'])} or more points above the average of {_fmt(a['subject_avg_pi'])}: " +
+                   _some((f"{s['subject']} (PI {_fmt(s['pi'])}, {s['kvs']} KV{'' if s['kvs'] == 1 else 's'})" for s in strong), 6))
     if attention:
-        review.append("Subjects requiring regional academic attention (PI ≥ " + _fmt(a["thresholds"]["strong_subject_gap"]) +
-                      " points below the all-subject average, or failure rate at least twice the regional subject failure rate of " +
-                      _fmt(a["subject_avg_fail"]) + "%): " +
-                      ", ".join(f"{s['subject']} (PI {_fmt(s['pi'])}, failure {_fmt(s['fail_rate'])}%)" for s in attention[:6]) + ".")
+        review.append("Subjects that need attention across the region, by PI or failure rate: " +
+                      _some((f"{s['subject']} (PI {_fmt(s['pi'])}, failure {_fmt(s['fail_rate'])}%)" for s in attention), 6))
     above = [r for r in ranks if r["pi"] >= R["pi"] + PI_GAP and r["pass_pct"] >= R["pass_pct"]]
     if above:
-        obs.append(f"{len(above)} KV(s) are at least {_fmt(PI_GAP)} PI points above the regional PI with pass % at or above the regional level: " +
-                   ", ".join(r["name"] for r in above[:6]) + ("…" if len(above) > 6 else "") + ".")
+        obs.append(f"{_kvs(len(above), ('is', 'are'))} {_fmt(PI_GAP)} or more PI points above the region, with pass % not below it: " +
+                   _some((r["short"] for r in above), 8))
     multi = [r for r in ranks if r["priority"] == "High"]
     if multi:
-        review.append(f"{len(multi)} KV(s) are below regional benchmarks on three or more indicators: " +
-                      ", ".join(r["name"] for r in multi[:8]) + ("…" if len(multi) > 8 else "") + ".")
+        review.append(f"{_kvs(len(multi), ('is', 'are'))} well below the region on three or more indicators: " +
+                      _some((r["short"] for r in multi), 8))
     pass_not_pi = [r for r in ranks if r["pass_pct"] >= R["pass_pct"] and r["pi"] <= R["pi"] - PI_GAP]
     if pass_not_pi:
-        review.append("Strong pass % but comparatively weak PI (pass % at or above regional, PI ≥ " + _fmt(PI_GAP) +
-                      " points below): " + ", ".join(f"{r['name']} (pass {_fmt(r['pass_pct'])}%, PI {_fmt(r['pi'])})" for r in pass_not_pi[:6]) + ".")
+        review.append(f"Good pass %, but PI {_fmt(PI_GAP)} or more points below the region: " +
+                      _some((f"{r['short']} (pass {_fmt(r['pass_pct'])}%, PI {_fmt(r['pi'])})" for r in pass_not_pi), 6))
     pi_but_weak = [r for r in ranks if r["pi"] >= R["pi"] and r["weak_subjects"]]
     if pi_but_weak:
-        review.append("Good overall PI with specific subject-level weaknesses (subject PI ≥ " + _fmt(SUBJECT_WEAK_GAP) +
-                      " points below its regional benchmark): " +
-                      "; ".join(f"{r['name']}: {', '.join(r['weak_subjects'][:3])}" for r in pi_but_weak[:6]) + ".")
+        review.append(f"Good PI overall, but {_fmt(SUBJECT_WEAK_GAP)} or more points below the region in a subject: " +
+                      _some((f"{r['short']} ({', '.join(r['weak_subjects'])})" for r in pi_but_weak), 6, "; "))
     conc_rate = [c for c in a["failures"]["concentrated"] if c["reason"] == "high failure rate"]
     conc_share = [c for c in a["failures"]["concentrated"] if c["reason"] != "high failure rate"]
     if conc_rate:
-        review.append(f"High subject-specific failure rates (≥ {_fmt(CONCENTRATED_FAIL_RATE)}% with at least 3 failures): " + "; ".join(
-            f"{c['name']} – {c['subject']} ({c['fail']} of {c['appeared']}, {_fmt(c['fail_rate'])}%)" for c in conc_rate[:6]) + ".")
+        review.append(f"Failure rate of {_fmt(CONCENTRATED_FAIL_RATE)}% or more in a subject: " + _some((
+            f"{c['short']} – {c['subject']} ({c['fail']} of {c['appeared']}, {_fmt(c['fail_rate'])}%)" for c in conc_rate), 6, "; "))
     if conc_share:
-        review.append("Subject failures concentrated in a single subject (≥ 50% of the KV's subject failures, at least 4 in total): " + "; ".join(
-            f"{c['name']} – {c['subject']} ({_fmt(c['share'])}% of failures; rate {_fmt(c['fail_rate'])}%)" for c in conc_share[:6]) + ".")
+        review.append("Half or more of a KV's subject failures in one subject: " + _some((
+            f"{c['short']} – {c['subject']} ({_fmt(c['share'])}%)" for c in conc_share), 6, "; "))
     ha = sorted([r for r in ranks if r["p90"] >= R["p90"] + 10], key=lambda r: -r["p90"])
     if ha:
-        obs.append("Strong high-achievement outcomes (share of students ≥ 90% at least 10 points above the regional " +
-                   _fmt(R["p90"]) + "%): " + ", ".join(f"{r['name']} ({_fmt(r['p90'])}%)" for r in ha[:6]) + ".")
+        obs.append(f"Share of students ≥ 90% is 10 or more points above the regional {_fmt(R['p90'])}%: " +
+                   _some((f"{r['short']} ({_fmt(r['p90'])}%)" for r in ha), 6))
     corr = a["high"]["correlation_pi_p90"]
     if corr is not None:
         strength = "strong" if abs(corr) >= 0.7 else "moderate" if abs(corr) >= 0.4 else "weak"
@@ -549,12 +582,30 @@ def _insights(a):
                    f"{'positive' if corr > 0 else 'negative'} correlation (r = {corr}). Correlation does not establish cause.")
     small = [r for r in ranks if r["small_cohort"]]
     if small:
-        obs.append(f"{len(small)} KV(s) have fewer than {SMALL_COHORT} appeared candidates; their percentages can change sharply "
-                   f"with a few students: " + ", ".join(r["name"] for r in small[:6]) + ".")
-    for o in a["distribution"]["outliers"][:6]:
-        review.append(f"{o['name']}: {o['metric']} of {_fmt(o['value'])} is unusually {o['direction']} for this region "
-                      f"(outside the interquartile fence of {_fmt(o['fence'])}).")
+        obs.append(f"{_kvs(len(small))} fewer than {SMALL_COHORT} candidates, so a few students change the percentages sharply: " +
+                   _some((r["short"] for r in small), 6))
+    for direction in ("low", "high"):
+        odd = [o for o in a["distribution"]["outliers"] if o["direction"] == direction]
+        if odd:
+            review.append(f"Unusually {direction} for this region: " +
+                          _some((f"{o['short']} ({o['metric']} {_fmt(o['value'])})" for o in odd), 8, "; "))
     return {"observations": obs, "review": review}
+
+
+def subject_matrix(analysis, rows=None, codes=None):
+    """
+    One row per KV, one cell per subject (None = not offered). Subjects with the most candidates first.
+    Returns {"subjects": [benchmark row, …], "rows": [{"kv": ranking row, "cells": [...], "ranks": [...]}, …]}.
+    """
+    rows = analysis["rankings"] if rows is None else rows
+    subjects = [s for s in analysis["subjects"] if codes is None or s["code"] in codes]
+    rank = {(s["code"], e["kv_id"]): e["rank"] for s in subjects for e in s["kv_entries"]}
+    out = []
+    for r in rows:
+        own = {s["code"]: s for s in analysis["kv_subjects"][str(r["kv_id"])]}
+        out.append({"kv": r, "cells": [own.get(s["code"]) for s in subjects],
+                    "ranks": [rank.get((s["code"], r["kv_id"])) for s in subjects]})
+    return {"subjects": subjects, "rows": out}
 
 
 # ---------------------------------------------------------------------------
@@ -582,7 +633,8 @@ def kv_detail(analysis, kv_id, profile):
         pos = 1 + sum(1 for v in vals if (v > row[key] if hib else v < row[key]))
         d_r = _r(row[key] - R[key])
         better = (d_r > 0) == hib if d_r else None
-        bench.append({"key": key, "label": label, "unit": unit, "kv": row[key], "region": R[key], "mean": M.get(key),
+        bench.append({"values": vals, "low": min(vals), "high": max(vals), "higher_is_better": hib,
+                      "key": key, "label": label, "unit": unit, "kv": row[key], "region": R[key], "mean": M.get(key),
                       "d_region": d_r, "d_mean": _r(row[key] - M[key]) if M.get(key) is not None else None,
                       "position": pos, "of": n, "better": better})
     subs = sorted(analysis["kv_subjects"][str(kv_id)], key=lambda s: -s["appeared"])
@@ -724,9 +776,10 @@ def compare(analysis, kv_ids, authorized_ids, profiles):
         b = subj_bench[code]
         matrix.append({"code": code, "subject": codes[code], "cells": cells, "bench_pi": b["pi"],
                        "bench_pass": b["pass_pct"], "bench_fail_rate": b["fail_rate"], "offered_by": sum(1 for c in cells if c)})
-    grades = [{"kv": r["name"], "counts": profiles[r["kv_id"]]["grades"],
+    grades = [{"kv": r["name"], "short": r["short"], "kv_id": r["kv_id"], "counts": profiles[r["kv_id"]]["grades"],
                "shares": {g: _pct(profiles[r["kv_id"]]["grades"].get(g, 0), sum(profiles[r["kv_id"]]["grades"].values()))
                           for g in GRADE_KEYS}} for r in rows]
     return {"rows": rows, "no_data": no_data, "group": group, "matrix": matrix, "grades": grades,
+            "by_kv": subject_matrix(analysis, rows, set(codes)),
             "metrics": COMPARE_METRICS, "region": analysis["region"], "kv_mean": analysis["kv_mean"],
             "show_charts": len(rows) <= 12, "count": len(rows)}

@@ -88,7 +88,7 @@ def build_profile(students, class_level, meta=None):
         "all_a1": len(get_all_a1_students(calc, class_level)),
         "a1_main": len(get_a1_main_students(calc, class_level)),
         "top_pct_main5": round(main5[0]["percentage"], 2) if main5 else 0.0,
-        "top10_avg_main5": round(sum(t["percentage"] for t in main5) / len(main5), 2) if main5 else 0.0,
+        "top10_avg_main5": round(sum(t["percentage"] for t in main5[:10]) / len(main5[:10]), 2) if main5 else 0.0,
         "highest_pi": round(max(pis), 2) if pis else 0.0, "lowest_pi": round(min(pis), 2) if pis else 0.0,
     })
 

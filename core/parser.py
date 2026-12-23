@@ -76,6 +76,24 @@ def _detect_marks_line_format(tokens, num_subject_codes):
     return '2025' if grades else '2026'
 
 
+_ABSENT_TOKENS = {"AB", "ABST", "ABSENT"}
+
+
+def _absent_without_codes(tokens):
+    """
+    Name of an absent candidate whose line shows "AB" in place of the subject codes:
+        ROLL M NAME   AB  AB  AB  AB  AB  AB   ABST
+    tokens: the line after roll number, gender and category. Returns None for any other line.
+    """
+    end = len(tokens)
+    while end and tokens[end - 1].upper() in _ABSENT_TOKENS:
+        end -= 1
+    tail = tokens[end:]
+    if end and tail and (len(tail) > 1 or tail[-1].upper() != "AB"):
+        return " ".join(tokens[:end])
+    return None
+
+
 def parse_cbse_file_content(content: str):
     """
     Parses CBSE gazette text content based on strict positional and line-match rules.
@@ -162,6 +180,13 @@ def parse_cbse_file_content(content: str):
                 break
 
         if subj_start_idx == -1:
+            absent_name = _absent_without_codes(tokens[cursor:])
+            if absent_name:     # registered but absent; the file does not name the subjects
+                students.append({
+                    "roll_no": roll_no, "name": absent_name, "gender": gender, "category": category,
+                    "school_code": current_school_code, "school_name": current_school_name,
+                    "result_status": "ABST", "subjects": [],
+                })
             i += 1
             continue
 

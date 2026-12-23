@@ -72,6 +72,10 @@ def normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
+def valid_email(email: str) -> bool:
+    return bool(_EMAIL_RE.match(email or "")) and len(email) <= 254
+
+
 def normalize_mobile(mobile: str) -> str:
     m = re.sub(r"[\s\-()]", "", mobile or "")
     if m.startswith("+91"):
@@ -81,6 +85,13 @@ def normalize_mobile(mobile: str) -> str:
     elif m.startswith("0") and len(m) == 11:
         m = m[1:]
     return m
+
+
+def password_error(pw: str) -> str:
+    """Message for an unacceptable new password ("" when it is fine)."""
+    if len(pw or "") < 8 or not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
+        return "Password must be at least 8 characters and contain letters and numbers."
+    return "Password is too long." if len(pw) > 128 else ""
 
 
 def validate_registration(data: dict, role: str) -> dict:
@@ -97,10 +108,8 @@ def validate_registration(data: dict, role: str) -> dict:
     if not _EMAIL_RE.match(email) or len(email) > 254:
         errors["email"] = "Enter a valid work e-mail address."
     pw = data.get("password") or ""
-    if len(pw) < 8 or not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
-        errors["password"] = "Password must be at least 8 characters and contain letters and numbers."
-    elif len(pw) > 128:
-        errors["password"] = "Password is too long."
+    if password_error(pw):
+        errors["password"] = password_error(pw)
     if pw and data.get("password_confirm") is not None and pw != data.get("password_confirm"):
         errors["password_confirm"] = "Passwords do not match."
     if role == ROLE_KV:
@@ -117,6 +126,21 @@ def validate_registration(data: dict, role: str) -> dict:
     else:
         errors["role"] = "Choose KV or Regional Office registration."
     return errors
+
+
+# ---------------------------------------------------------------------------
+# Temporary passwords
+# ---------------------------------------------------------------------------
+
+_WORDS = ("apple bamboo banana basket bridge butter candle carrot cherry circle coffee cotton desert eagle engine "
+          "forest garden guitar hammer honey island jungle kitten ladder lemon lotus mango marble meadow mirror monsoon "
+          "mountain orange parrot pencil pepper pigeon planet pocket potato rabbit river rocket saffron silver spoon "
+          "summer sunset temple ticket tiger tomato tulip valley velvet village violet walnut window winter").split()
+
+
+def temporary_password() -> str:
+    """Easy to read out on the phone, e.g. "mango48271". Guessing is prevented by the login limits."""
+    return f"{secrets.choice(_WORDS)}{secrets.randbelow(90000) + 10000}"
 
 
 # ---------------------------------------------------------------------------
@@ -158,6 +182,10 @@ class RateLimiter:
 # Only FAILED logins are counted, so many staff behind one office network can still sign in.
 login_email_limiter = RateLimiter(max_events=10, window_seconds=15 * 60)
 login_ip_limiter = RateLimiter(max_events=40, window_seconds=15 * 60)
+# Password help: requests per e-mail / network, and wrong current passwords or reset links
+reset_email_limiter = RateLimiter(max_events=3, window_seconds=60 * 60)
+reset_ip_limiter = RateLimiter(max_events=20, window_seconds=60 * 60)
+password_limiter = RateLimiter(max_events=10, window_seconds=15 * 60)
 register_limiter = RateLimiter(max_events=int(os.getenv("REGISTRATION_RATE_LIMIT", "30")), window_seconds=60 * 60)
 
 
@@ -181,6 +209,7 @@ def login_session(request: Request, user) -> None:
 def logout_session(request: Request) -> None:
     request.session.pop("uid", None)
     request.session.pop("av", None)
+    request.session.pop("must_pw", None)
 
 
 def load_current_user(request: Request, db) -> Optional[object]:

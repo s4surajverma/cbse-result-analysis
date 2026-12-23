@@ -9,10 +9,11 @@ import re
 
 import pytest
 
+from core import local_engine as le
 from core import regional
 from core import result_figures as RF
 from core.calculation import calculate_batch_pi
-from core.gazette import decode_bytes
+from core.gazette import decode_bytes, inspect_gazette
 from core.institutional import build_profile
 from core.parser import _detect_marks_line_format, parse_cbse_file_content
 from tests.fixtures.gazette_factory import make_gazette
@@ -81,3 +82,47 @@ def test_misread_profile_is_excluded_from_regional_figures():
     included, excluded = regional.select_datasets(insts, ds, "CLASS_X", "2026")
     assert [d["kv"]["id"] for d in included] == [1]
     assert "Read incorrectly" in excluded[0]["reason"]
+
+
+@pytest.mark.parametrize("cls", ["CLASS_X", "CLASS_XII"])
+@pytest.mark.parametrize("fmt", ["2025", "2026"])
+def test_absent_candidate_without_subject_codes(cls, fmt):
+    """The line shows "AB" in place of the subject codes: the candidate still counts as registered and absent."""
+    school = [{"code": "97600", "name": "KV NO CODES", "n": 30, "absent": 1, "ufm": 0}]
+    text = make_gazette(cls, int(fmt), fmt, schools=school, seed=3)
+    lines = text.splitlines()
+    i = next(k for k, l in enumerate(lines) if l.rstrip().endswith("ABSENT"))
+    lines[i] = lines[i][:64] + "AB  AB  AB  AB  AB  AB".ljust(48) + "ABST"
+    cut = "\n".join(lines) + "\n"
+    name = lines[i].split()[2:4]
+
+    a, b = inspect_gazette(text), inspect_gazette(cut)
+    assert len(b["students"]) == len(a["students"]) == 30 and not b["warnings"]
+    s = b["students"][0]
+    assert (s["name"], s["gender"], s["result_status"], s["subjects"]) == (" ".join(name), "F", "ABST", [])
+    assert b["students"][1:] == a["students"][1:]           # everyone else is read exactly as before
+
+    ws = {}
+    for t in (text, cut):
+        st, body, w = le.upload_result({}, t.encode())
+        assert st == 200, body
+        ws[t] = w
+    summary = [le.handle_api("GET", f"/api/analysis/{cls}", ws[t])["json"]["summary"] for t in (text, cut)]
+    assert summary[0] == summary[1] and summary[1]["total_absent"] == 1
+
+    # every page and workbook copes with a candidate who has no subjects
+    for p in ("", "/students", "/subjects", "/failures", "/sections", "/shifts", "/streams", "/teachers",
+              "/toppers/a1", "/toppers/ninety", "/toppers/subjects"):
+        assert le.render_page(f"/analysis/{cls}{p}", {}, ws[cut])["content"]
+    assert name[0] in le.render_page(f"/analysis/{cls}/students", {}, ws[cut])["content"] + \
+        le.render_page(f"/analysis/{cls}/students", {}, ws[cut])["extra_scripts"]
+    for u in (f"/api/export/{cls}", f"/api/advanced-analysis/mapping/template/{cls}", "/api/advanced-analysis/students/template"):
+        assert le.handle_api("GET", u, ws[cut])["status"] == 200
+    ta, tb = (build_profile(x["students"], cls, x)["totals"] for x in (a, b))
+    assert ta == tb
+
+
+def test_ordinary_lines_are_not_taken_for_absent_candidates():
+    from core.parser import _absent_without_codes as f
+    assert f("QZXA RAJ AB AB AB ABST".split()) == "QZXA RAJ"
+    assert f("QZXA RAJ PASS".split()) is None and f("QZXA AB".split()) is None and f("AB AB ABST".split()) is None

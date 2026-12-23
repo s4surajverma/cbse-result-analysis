@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BASE, FILES, STUDENT_MARKER, launch, check, assertNoLeak, report, shot,
+import { BASE, FILES, HERE, STUDENT_MARKER, launch, check, assertNoLeak, report, shot,
   adminSession, importKvs, accountAction, loginUi } from './lib.mjs';
 
 const run = Date.now().toString().slice(-6);
@@ -63,6 +63,11 @@ for (let guard = 0; guard < 20; guard++) {
 }
 check(qText.includes('KV SYNTH A') && qText.includes('KENDRIYA VIDYALAYA SYNTH F'), 'KV named from the master list when it has the code, otherwise from the file');
 check(await page.locator('#roQueue select[data-kv-for]').count() === 0, 'no KV has to be chosen from a list');
+const head = await page.textContent('#qHead');
+check(/\d+ files? read successfully/.test(head) && head.includes('Not saved yet'), 'message says how many files were read and that saving is next', head);
+await page.waitForFunction(() => { const b = document.getElementById('qHead').getBoundingClientRect(); return b.top > 60 && b.bottom < innerHeight; }, null, { timeout: 5000 });
+check(true, 'the message is brought into view without scrolling by hand');
+await shot(page, 'ro_files_read');
 const saveLabel = await page.textContent('#qSave');
 check(saveLabel.includes('Save 16 ready'), 'all 16 school datasets ready without any association step: ' + saveLabel.trim());
 await page.click('#qSave');
@@ -101,7 +106,8 @@ await shot(page, 'ro_rankings');
 await page.selectOption('#rkPriority', '');
 // subject analysis
 await page.click('#tab-sb');
-check(await page.locator('#mxTable thead th.kvhead').count() === 8, 'subject × KV matrix has a column for every KV');
+check(await page.locator('#mxTable a.kv-open').count() === 8, 'subject matrix has a row for every KV');
+check(await page.locator('#mxTable tbody tr').first().locator('td').count() === await page.locator('#mxTable thead tr').last().locator('th').count(), 'every subject has its own column');
 await page.click('#ro-sb [data-mx="fr"]');
 check(await page.locator('#mxTable [data-m="fr"]:not([hidden])').count() > 0, 'matrix metric switch (failure rate)');
 await page.locator('#mxTable').scrollIntoViewIfNeeded();
@@ -109,7 +115,7 @@ await shot(page, 'ro_subject_matrix');
 // KV drill-down
 await page.click('#tab-rk');
 await page.locator('#rkTable a.kv-open').first().click();
-await page.waitForSelector('#kvDetail h3', { timeout: 60000 });
+await page.waitForSelector('#kvDetail .ro-head h2', { timeout: 60000 });
 const det = await page.textContent('#kvDetail');
 check(det.includes('Subject-wise institutional performance') && det.includes('Performance against regional benchmarks'), 'individual KV analysis rendered');
 check(det.includes('Effect on gap') && det.includes('Rank in subject'), 'subject benchmarks, subject ranks and gap decomposition shown');
@@ -120,9 +126,31 @@ await page.click('#tab-cmp');
 await page.click('#cmpAll');
 await page.waitForSelector('#cmpTable', { timeout: 60000 });
 check(await page.locator('#cmpTable tbody tr').count() === 8, 'compare all 8 KVs');
-check(await page.locator('#cmpResult .band-row').count() > 0, 'charts shown for ≤12 KVs');
+check(await page.locator('#cmpResult .hb-row').count() > 0, 'charts shown for ≤12 KVs');
 await shot(page, 'ro_compare');
 await snap();
+// Excel and PDF of every section, of one KV, of all KVs and of the comparison
+const dir = path.join(HERE, 'artifacts', 'downloads');
+fs.mkdirSync(dir, { recursive: true });
+async function file(tab, fmt, scope) {
+  await page.click('#tab-' + tab);
+  const item = page.locator(`#ro-${tab} .dropdown-item[data-ro-export="${fmt}"][data-scope="${scope}"]`);
+  const btn = scope ? item : page.locator(`#ro-${tab} button.btn[data-ro-export="${fmt}"]`).first();
+  if (scope) await page.locator(`#ro-${tab} .dropdown-toggle`).first().click();
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), btn.click()]);
+  const to = path.join(dir, dl.suggestedFilename());
+  await dl.saveAs(to);
+  await page.waitForFunction((t) => !document.querySelector(`#ro-${t} button[data-ro-export]:disabled`), tab);
+  return { name: dl.suggestedFilename(), start: fs.readFileSync(to).subarray(0, 4).toString('latin1') };
+}
+for (const tab of ['ov', 'rk', 'gr', 'sb', 'hf', 'pr', 'kv', 'cmp', 'tb']) {
+  const x = await file(tab, 'xlsx'), p = await file(tab, 'pdf');
+  check(x.start.startsWith('PK') && p.start === '%PDF' && x.name.replace('.xlsx', '') === p.name.replace('.pdf', ''), `Excel and PDF of tab ${tab}: ${p.name}`);
+}
+for (const scope of ['kv:all', 'all']) {
+  const x = await file('kv', 'xlsx', scope), p = await file('kv', 'pdf', scope);
+  check(x.start.startsWith('PK') && p.start === '%PDF', `Excel and PDF of ${scope === 'all' ? 'the complete analysis' : 'all KVs, one after another'}`);
+}
 // tampering: ask the engine to compare a KV outside the region
 const tamper = await page.evaluate(async () => {
   try { await window.KVSEngine.call('ro_compare', { cache_key: 'nope', institutions: [{ id: 1, kv_code: 'X', name: 'X' }],
@@ -134,7 +162,7 @@ check(/not mapped to your Regional Office/.test(tamper), 'comparison including a
 for (const t of ['pr', 'tb']) { await page.click('#tab-' + t); }
 check((await page.textContent('#ro-pr')).includes('Performance position score'), 'priority method explained');
 await page.click('#tab-pr'); await shot(page, 'ro_priorities');
-check((await page.textContent('#ro-tb')).includes('Student-weighted regional benchmark'), 'benchmark calculation documented');
+check((await page.textContent('#ro-tb')).includes('Regional figures (student-weighted)'), 'benchmark calculation documented');
 // class switch
 await page.click('label[for="roXII"]');
 await page.waitForFunction(() => document.querySelectorAll('#rkTable tbody tr').length === 8, null, { timeout: 120000 });
@@ -195,7 +223,10 @@ check((await page.textContent('#rkCount')).trim() === '45', 'all 45 KVs selected
 await page.click('#rkCompare');
 await page.waitForSelector('#cmpTable', { timeout: 120000 });
 check(await page.locator('#cmpTable tbody tr').count() === 45, 'comparison table contains all 45 KVs');
-check(await page.locator('#cmpMatrix thead th.kvhead').count() === 45, 'subject comparison has 45 KV columns');
+check(await page.locator('#cmpMatrix a.kv-open').count() === 45, 'subject comparison has a row for all 45 KVs');
+await page.setViewportSize({ width: 390, height: 844 });
+check(await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 5000 }).then(() => true, () => false), 'nothing runs past the edge of a phone screen');
+await page.setViewportSize({ width: 1366, height: 900 });
 check((await page.textContent('#cmpResult')).includes('Charts are hidden'), 'charts simplified for a large selection; data kept in tables');
 await shot(page, 'ro_compare_45');
 await snap();

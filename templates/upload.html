@@ -65,11 +65,14 @@ function handleFileSelect(input) {
     }
 }
 
+let alertTimer = null;
 function showAlert(msg, isError) {
     const c = document.getElementById('alertContainer');
     if (!c) return;
-    c.innerHTML = `<div class="alert-custom ${isError ? 'alert-error' : ''} mb-3"><i class="bi bi-${isError ? 'exclamation-triangle' : 'check-circle'} me-2"></i>${msg}</div>`;
-    setTimeout(() => c.innerHTML = '', 6000);
+    clearTimeout(alertTimer);
+    c.innerHTML = `<div class="alert-custom ${isError ? 'alert-error' : ''} mb-3"><i class="bi bi-${isError ? 'exclamation-triangle' : 'check-circle'} me-2"></i><span></span></div>`;
+    c.querySelector('span').textContent = msg;   // may contain names read from the file
+    alertTimer = setTimeout(() => c.innerHTML = '', isError ? 15000 : 6000);
 }
 
 async function parseJsonSafe(response) {
@@ -89,9 +92,26 @@ function buildErrorMessage(data, fallback) {
     return fallback;
 }
 
+// The file was read but looks incomplete: show why and let the user decide. Nothing is stored yet.
+function askToConfirm(data) {
+    const c = document.getElementById('alertContainer');
+    clearTimeout(alertTimer);
+    c.innerHTML = `<div class="alert-custom alert-error d-block mb-3" role="alert">
+        <div><strong><i class="bi bi-exclamation-triangle me-2"></i>Please check this file</strong> &mdash; ${data.student_count} students were read.</div>
+        <ul class="msg-list warn"></ul>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-primary-custom btn-sm" id="uploadAnyway">Use this file anyway</button>
+            <button type="button" class="btn btn-outline-custom btn-sm" id="uploadCancel">Choose another file</button>
+        </div></div>`;
+    const list = c.querySelector('ul');
+    data.warnings.forEach(w => { const li = document.createElement('li'); li.textContent = w; list.appendChild(li); });
+    document.getElementById('uploadAnyway').addEventListener('click', () => { c.innerHTML = ''; handleFormSubmit(true); });
+    document.getElementById('uploadCancel').addEventListener('click', () => { c.innerHTML = ''; document.getElementById('resultFile').click(); });
+}
+
 // Upload handlers
 let uploadInProgress = false;
-async function handleFormSubmit() {
+async function handleFormSubmit(confirmed) {
     // Guard against double submits (double-click, Enter key, re-click before reload)
     if (uploadInProgress) return false;
     const resultFileInput = document.getElementById('resultFile');
@@ -113,6 +133,7 @@ async function handleFormSubmit() {
 
     const formElement = document.getElementById('resultForm');
     const fd = new FormData(formElement);
+    if (confirmed) fd.append('confirmed', '1');
     try {
         const res = await fetch('/api/upload/result', { method: 'POST', body: fd });
         const data = await parseJsonSafe(res);
@@ -124,6 +145,8 @@ async function handleFormSubmit() {
             if (btn) btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Uploaded';
             setTimeout(() => window.location.reload(), 1500);
             return false;
+        } else if (res.status === 409 && data && data.needs_confirmation) {
+            askToConfirm(data);
         } else {
             showAlert(buildErrorMessage(data, `Upload failed (HTTP ${res.status})`), true);
         }

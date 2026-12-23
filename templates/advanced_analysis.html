@@ -498,7 +498,7 @@
                     <span class="title-icon green"><i class="bi bi-file-earmark-spreadsheet"></i></span>
                     Import Students Mapping
                 </div>
-                <p class="upload-card-desc">Upload an Excel file (.xlsx) with student details to properly map sections and shifts. Existing roll numbers will be intelligently skipped to prevent duplicates.</p>
+                <p class="upload-card-desc">Upload an Excel file (.xlsx) with student details to properly map sections and shifts. Upload a corrected file at any time: students already stored are updated, and blank cells keep the stored value.</p>
 
                 <div class="pro-tip-box">
                     <i class="bi bi-lightbulb-fill pro-tip-icon"></i>
@@ -525,6 +525,7 @@
                     <button class="btn-outline-custom" onclick="downloadTemplate('student')">
                         <i class="bi bi-download me-1"></i> Download Template
                     </button>
+                    <a class="btn-outline-custom" href="/setup#sections"><i class="bi bi-pencil-square me-1"></i> Edit on Screen</a>
                 </div>
             </div>
         </div>
@@ -613,7 +614,7 @@
                     <span class="title-icon purple"><i class="bi bi-diagram-3"></i></span>
                     Import Subject-Teacher Mapping
                 </div>
-                <p class="upload-card-desc">Map subjects to teachers for each section and shift. Teachers are dynamically auto-created in the database from the mapping file to generate Teacher-wise Analysis.</p>
+                <p class="upload-card-desc">Map subjects to teachers for each section and shift. Teachers are dynamically auto-created in the database from the mapping file to generate Teacher-wise Analysis. A corrected file replaces the teacher of each filled cell; if two teachers share a section, write both names separated by a semicolon (;).</p>
 
                 <div class="pro-tip-box" style="background: linear-gradient(135deg, rgba(239,68,68,0.05), rgba(248,113,113,0.02)); border-color: rgba(239,68,68,0.15);">
                     <i class="bi bi-exclamation-octagon-fill pro-tip-icon" style="color: #ef4444;"></i>
@@ -653,6 +654,7 @@
                     <button class="btn-outline-custom" onclick="downloadTemplate('mapping')">
                         <i class="bi bi-download me-1"></i> Download Template
                     </button>
+                    <a class="btn-outline-custom" href="/setup#teachers"><i class="bi bi-pencil-square me-1"></i> Edit on Screen</a>
                 </div>
             </div>
         </div>
@@ -701,7 +703,7 @@
             <table class="table table-hover align-middle mb-0" id="mappingTable">
                 <thead>
                     <tr>
-                        <th class="ps-4">#</th><th>Class</th><th>Section</th><th>Shift</th><th>Subject Code</th><th>Teacher</th>
+                        <th class="ps-4">#</th><th>Class</th><th>Section</th><th>Shift</th><th>Subject</th><th>Teacher</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -711,7 +713,7 @@
                         <td>{{ m.class_level }}</td>
                         <td><span class="badge bg-secondary bg-opacity-10 text-secondary">{{ m.section }}</span></td>
                         <td>{{ m.shift }}</td>
-                        <td><strong style="color:var(--text-primary)">{{ m.subject_code }}</strong></td>
+                        <td>{% set sub_name = get_subject_name(m.class_level, m.subject_code) %}<strong style="color:var(--text-primary)">{% if sub_name != 'UNKNOWN' %}{{ sub_name }} ({{ m.subject_code }}){% else %}{{ m.subject_code }}{% endif %}</strong></td>
                         <td class="teacher-name fw-semibold text-info">{{ m.teacher_name or m.teacher_id }}</td>
                     </tr>
                     {% endfor %}

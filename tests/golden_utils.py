@@ -4,12 +4,20 @@ Canonicalisation helpers for the single-year regression goldens.
 The goldens in ``tests/golden/single_year_golden.json`` were captured from the
 ORIGINAL server-side implementation (before local processing was introduced)
 using the synthetic gazettes in ``tests/fixtures``. The local engine must
-reproduce them exactly.
+reproduce them exactly, except for the entries listed under ``_revised`` in the
+JSON file: those were re-captured when the figures were deliberately corrected
+(one definition of Pass % and P.I., ranks of tied toppers, complete Combined
+workbook, real sections in the mapping template, no total or rank for absent
+candidates, plain headings in the failure list, address, signatories and choice
+of parts and Excel or PDF on the export page, red only for a lowest mark that fails). The corrected figures are
+checked independently in ``tests/test_report_consistency.py``.
 """
 import hashlib
 import io
 import json
 import re
+
+from core.subject_master import get_subject_name
 
 GOLDEN_SCHOOL = [{"code": "99001", "name": "KENDRIYA VIDYALAYA TEST ONE", "n": 46, "absent": 2,
                   "ufm": 1, "comp_rate": 0.12, "er_rate": 0.06, "mean": 74, "sd": 14}]
@@ -67,7 +75,7 @@ def xlsx_hash_from_values(values):
 # Deliberate edits to existing templates made when processing moved on-device.
 # The regression test applies exactly these substitutions to the ORIGINAL
 # server output and requires the new output to match it.
-INTENTIONAL_PAGES = ["/", "/upload", "/export", "/advanced-analysis", "/advanced-analysis?tab=mapping"]
+INTENTIONAL_PAGES = ["/advanced-analysis", "/advanced-analysis?tab=mapping"]
 INTENTIONAL_TEMPLATE_CHANGES = [
     # Downloads are generated in the browser instead of fetched from the server.
     ("window.location.href = url;", "KVSLocal.download(url);"),
@@ -100,11 +108,33 @@ INTENTIONAL_TEMPLATE_CHANGES = [
      'The file is read and analysed inside your browser &mdash; it is never uploaded to the server.</div>'),
     ('<p class="page-hero-subtitle">Upload CBSE gazette result files</p>',
      '<p class="page-hero-subtitle">Upload CBSE gazette result files &middot; processed on this device</p>'),
+    # Corrected student and mapping files now update what is stored.
+    ("Existing roll numbers will be intelligently skipped to prevent duplicates.",
+     "Upload a corrected file at any time: students already stored are updated, and blank cells keep the stored value."),
+    ("to generate Teacher-wise Analysis.</p>",
+     "to generate Teacher-wise Analysis. A corrected file replaces the teacher of each filled cell; "
+     "if two teachers share a section, write both names separated by a semicolon (;).</p>"),
+    # Sections and teachers can also be edited on screen.
+    ("""onclick="downloadTemplate('student')"> <i class="bi bi-download me-1"></i> Download Template </button>""",
+     """onclick="downloadTemplate('student')"> <i class="bi bi-download me-1"></i> Download Template </button>
+        <a class="btn-outline-custom" href="/setup#sections"><i class="bi bi-pencil-square me-1"></i> Edit on Screen</a>"""),
+    ("""onclick="downloadTemplate('mapping')"> <i class="bi bi-download me-1"></i> Download Template </button>""",
+     """onclick="downloadTemplate('mapping')"> <i class="bi bi-download me-1"></i> Download Template </button>
+        <a class="btn-outline-custom" href="/setup#teachers"><i class="bi bi-pencil-square me-1"></i> Edit on Screen</a>"""),
+    ("<th>Shift</th><th>Subject Code</th><th>Teacher</th>", "<th>Shift</th><th>Subject</th><th>Teacher</th>"),
 ]
+
+# The teacher mapping table shows the subject name with the code.
+_MAPPED = re.compile(r'(<td>(CLASS_XI*)</td>(?:(?!</tr>).)*?<strong style="color:var\(--text-primary\)">)(\w+)(</strong>)', re.S)
+
+
+def _with_name(m):
+    name = get_subject_name(m[2], m[3])
+    return m[0] if name == "UNKNOWN" else f"{m[1]}{name} ({m[3]}){m[4]}"
 
 
 def apply_intentional_changes(text):
     out = norm_html(text)
     for old, new in INTENTIONAL_TEMPLATE_CHANGES:
         out = out.replace(norm_html(old), norm_html(new))
-    return out
+    return norm_html(_MAPPED.sub(_with_name, out))

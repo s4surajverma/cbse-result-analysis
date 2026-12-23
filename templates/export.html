@@ -4,91 +4,95 @@
 <!-- Hero Header -->
 <header class="page-hero tone-green fade-in-up mb-4">
     <div class="page-hero-main">
-        <div class="page-hero-icon"><i class="bi bi-file-earmark-excel"></i></div>
+        <div class="page-hero-icon"><i class="bi bi-file-earmark-arrow-down"></i></div>
         <div class="min-w-0">
             <h1 class="page-hero-title">Export Analysis Reports</h1>
-            <p class="page-hero-subtitle">Download comprehensive, presentation-ready Excel workbooks containing all advanced statistics, subject breakdowns, and interactive data insights.</p>
+            <p class="page-hero-subtitle">Download every report as an Excel or a PDF file. Both hold the same tables.</p>
         </div>
     </div>
 </header>
 
-<div class="row g-3 fade-in-up">
-    <div class="col-md-6 col-xl-4">
-        <div class="kpi-card export-card" role="button" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X', event)">
-            <div class="kpi-top"><span class="icon-tile tile-blue"><i class="bi bi-mortarboard"></i></span><span class="chip">AISSE</span></div>
-            <h2 class="card-title-sm mb-1">Class X Result</h2>
-            <p class="text-muted mb-3 flex-grow-1">Export detailed Class X analysis including subject performance, sections, and Toppers list.</p>
-            <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
-                {% if has_x %}<span class="status-pill ok">Data ready</span>{% else %}<span class="status-pill pending">No data</span>{% endif %}
-                <button class="btn-primary-custom btn-sm export-btn" onclick="handleExport('/api/export/CLASS_X', {{ 'true' if has_x else 'false' }}, 'Class X', event)"><i class="bi bi-download"></i>Download Excel</button>
+<section class="glass-card-static mb-3 fade-in-up">
+    <div class="card-head flex-wrap gap-2 mb-0"><h2><i class="bi bi-printer"></i>Ready to print</h2>
+        <button class="btn btn-outline-custom btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#printSettings" aria-expanded="false" aria-controls="printSettings"><i class="bi bi-pencil-square me-1"></i>Address &amp; signatories</button></div>
+    <p class="text-muted small mb-0">Excel and PDF files are set up for A4 paper, with headings repeated on each page, page numbers, your school name and a signature line.</p>
+    <div class="collapse" id="printSettings">
+        <form class="border rounded-3 p-3 mt-3" onsubmit="event.preventDefault(); savePrintSettings();">
+            <div class="row g-2">
+                <div class="col-12"><label class="form-label-custom" for="psAddress">Address line (optional)</label><input class="form-control form-control-sm" id="psAddress" name="address" maxlength="160" placeholder="e.g. Sector 5, Jaipur" value="{{ print_settings.address }}"></div>
+                <div class="col-md-6"><label class="form-label-custom" for="psSig1">Signatory (left)</label><input class="form-control form-control-sm" id="psSig1" name="signatory1" maxlength="80" value="{{ print_settings.signatories[0] }}"></div>
+                <div class="col-md-6"><label class="form-label-custom" for="psSig2">Signatory (right)</label><input class="form-control form-control-sm" id="psSig2" name="signatory2" maxlength="80" value="{{ print_settings.signatories[1] if print_settings.signatories|length > 1 else '' }}"></div>
             </div>
-        </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center mt-2"><button class="btn btn-primary-custom btn-sm" type="submit">Save</button><span class="small text-muted" id="psState" role="status">Printed on every sheet and kept only in this browser.</span></div>
+            <div class="small text-warning mt-2" id="psNote" hidden><i class="bi bi-info-circle me-1"></i>Lines typed in Hindi are printed in the Excel files only. For the PDF files, type them in English.</div>
+        </form>
     </div>
-    <div class="col-md-6 col-xl-4">
-        <div class="kpi-card export-card" role="button" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII', event)">
-            <div class="kpi-top"><span class="icon-tile tile-purple"><i class="bi bi-award"></i></span><span class="chip">AISSCE</span></div>
-            <h2 class="card-title-sm mb-1">Class XII Result</h2>
-            <p class="text-muted mb-3 flex-grow-1">Export comprehensive Class XII metrics including stream-wise statistics and advanced insights.</p>
-            <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
-                {% if has_xii %}<span class="status-pill ok">Data ready</span>{% else %}<span class="status-pill pending">No data</span>{% endif %}
-                <button class="btn-primary-custom btn-sm export-btn" onclick="handleExport('/api/export/CLASS_XII', {{ 'true' if has_xii else 'false' }}, 'Class XII', event)"><i class="bi bi-download"></i>Download Excel</button>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6 col-xl-4">
-        <div class="kpi-card export-card" role="button" onclick="handleExport('/api/export_combined', {{ 'true' if (has_x or has_xii) else 'false' }}, 'any classes', event)">
-            <div class="kpi-top"><span class="icon-tile tile-green"><i class="bi bi-layers"></i></span><span class="chip">Combined</span></div>
-            <h2 class="card-title-sm mb-1">Combined Report</h2>
-            <p class="text-muted mb-3 flex-grow-1">Generate an all-in-one workbook spanning both Class X and XII data for the entire KV.</p>
-            <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
-                {% if has_x or has_xii %}<span class="status-pill ok">Data ready</span>{% else %}<span class="status-pill pending">No data</span>{% endif %}
-                <button class="btn-primary-custom btn-sm export-btn" onclick="handleExport('/api/export_combined', {{ 'true' if (has_x or has_xii) else 'false' }}, 'any classes', event)"><i class="bi bi-download"></i>Download Excel</button>
-            </div>
-        </div>
-    </div>
-</div>
+</section>
 
-<style>
-.export-card { cursor: pointer; transition: box-shadow .15s ease, border-color .15s ease; }
-.export-card:hover { box-shadow: var(--shadow-md); border-color: var(--border-strong); }
-</style>
+<div class="row g-3 fade-in-up">
+    {% macro card(url, ready, tone, icon, chip, title, text) %}
+    <div class="col-md-6 col-xl-4">
+        <div class="kpi-card export-card">
+            <div class="kpi-top"><span class="icon-tile {{ tone }}"><i class="bi {{ icon }}"></i></span><span class="chip">{{ chip }}</span></div>
+            <h2 class="card-title-sm mb-1">{{ title }}</h2>
+            <p class="text-muted mb-3 flex-grow-1">{{ text }}</p>
+            <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
+                {% if ready %}<span class="status-pill ok">Data ready</span>{% else %}<span class="status-pill pending">No data</span>{% endif %}
+                <div class="btn-group btn-group-sm" role="group" aria-label="Download {{ title }}">
+                    <button type="button" class="btn btn-primary-custom btn-sm" data-export="{{ url }}" data-fmt="xlsx"{% if not ready %} disabled{% endif %}><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+                    <button type="button" class="btn btn-primary-custom btn-sm" data-export="{{ url }}" data-fmt="pdf"{% if not ready %} disabled{% endif %}><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endmacro %}
+    {{ card('/api/export/CLASS_X', has_x, 'tile-blue', 'bi-mortarboard', 'AISSE', 'Class X Result', 'The full Class X analysis with subjects, students, sections, teachers and toppers.') }}
+    {{ card('/api/export/CLASS_XII', has_xii, 'tile-purple', 'bi-award', 'AISSCE', 'Class XII Result', 'The full Class XII analysis with subjects, streams, students, sections, teachers and toppers.') }}
+    {{ card('/api/export_combined', has_x or has_xii, 'tile-green', 'bi-layers', 'Combined', 'Combined Report', 'Class X and Class XII of the KV together in one file.') }}
+</div>
+{% if not (has_x or has_xii) %}<p class="text-muted small mt-2 mb-0">Upload a result first. <a href="/setup">Start the guided setup</a></p>{% endif %}
+
+{% if has_x or has_xii %}
+<section class="glass-card-static mt-3 fade-in-up" id="sheets">
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-ui-checks"></i>Choose parts</h2><span class="small text-muted">Take only the parts you need. Your choice is remembered.</span></div>
+    <form id="sheetForm">
+        <fieldset class="d-flex flex-wrap gap-3 mb-3">
+            <legend class="form-label-custom mb-0">Result</legend>
+            {% set targets = [] %}
+            {% if has_x %}{% set _ = targets.append(('/api/export/CLASS_X', 'Class X')) %}{% endif %}
+            {% if has_xii %}{% set _ = targets.append(('/api/export/CLASS_XII', 'Class XII')) %}{% endif %}
+            {% if has_x and has_xii %}{% set _ = targets.append(('/api/export_combined', 'Both in one file')) %}{% endif %}
+            {% for url, label in targets %}
+            <div class="form-check"><input class="form-check-input" type="radio" name="target" id="target{{ loop.index }}" value="{{ url }}"{% if loop.first %} checked{% endif %}><label class="form-check-label" for="target{{ loop.index }}">{{ label }}</label></div>
+            {% endfor %}
+        </fieldset>
+        <fieldset>
+            <legend class="form-label-custom d-flex align-items-center gap-2 mb-2">Parts <label class="small fw-normal"><input class="form-check-input me-1" type="checkbox" id="sheetAll">all</label></legend>
+            <div class="sheet-grid">
+                {% for key, name in sheet_groups %}
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="sheet" id="sheet_{{ key }}" value="{{ key }}" checked><label class="form-check-label" for="sheet_{{ key }}">{{ name }}</label></div>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Download the chosen parts">
+                <button class="btn btn-primary-custom btn-sm" type="submit" data-fmt="xlsx" id="sheetGo"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+                <button class="btn btn-primary-custom btn-sm" type="submit" data-fmt="pdf" id="sheetPdf"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+            </div>
+            <span class="small text-muted" id="sheetCount" role="status"></span>
+        </div>
+    </form>
+</section>
+{% endif %}
 
 <script>
-function handleExport(url, hasData, className, ev) {
-    if (ev) {
-        ev.stopPropagation();
-    }
-    
-    if (hasData) {
-        // Find the button (whether click came from card or button)
-        const currentTarget = ev ? ev.currentTarget : null;
-        let targetElement = null;
-        
-        if (currentTarget) {
-            targetElement = currentTarget.tagName === 'BUTTON' ? currentTarget : currentTarget.querySelector('.export-btn');
-        }
-        
-        if (targetElement) {
-            const originalHTML = targetElement.innerHTML;
-            targetElement.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Generating...';
-            targetElement.style.opacity = '0.8';
-            targetElement.style.pointerEvents = 'none';
-            
-            // Start download
-            KVSLocal.download(url);
-            
-            // Reset button after a delay
-            setTimeout(() => {
-                targetElement.innerHTML = originalHTML;
-                targetElement.style.opacity = '1';
-                targetElement.style.pointerEvents = 'auto';
-            }, 3000);
-        } else {
-            KVSLocal.download(url);
-        }
-    } else {
-        alert("No CBSE Result data is loaded for " + className + "!\n\nPlease upload the CBSE result text file in the Upload section before exporting the analysis.");
-    }
+async function savePrintSettings() {
+    const state = document.getElementById('psState');
+    try {
+        const res = await fetch('/api/report-settings', { method: 'POST', body: new FormData(document.querySelector('#printSettings form')) });
+        const data = await res.json();
+        state.textContent = res.ok ? data.message : (data.error || 'Could not save.');
+    } catch (e) { state.textContent = 'Could not save.'; }
 }
 </script>
 {% endblock %}

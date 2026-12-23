@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}My Data{% endblock %}
+
+{% block content %}
+{% set cu = request.state.user %}
+{% set is_ro = cu and cu.role == 'RO' %}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-device-hdd"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">My Data</h1>
+            <p class="page-hero-subtitle">Everything {{ 'of your account ' if cu else '' }}that is stored in this browser: back it up, move it or remove it</p>
+        </div>
+    </div>
+</header>
+
+<div id="mdAlert" aria-live="polite"></div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6 fade-in-up">
+        <section class="glass-card-static h-100">
+            <div class="card-head"><h2><i class="bi bi-hdd"></i>Stored in this browser</h2></div>
+            <div id="mdList"><div class="text-muted small">Loading…</div></div>
+            <div class="kv-row"><span class="k">Last full backup</span><span class="v" id="mdLast">—</span></div>
+            <div class="kv-row"><span class="k">Device storage used by this site</span><span class="v" id="mdSize">—</span></div>
+        </section>
+    </div>
+    <div class="col-lg-6 fade-in-up">
+        <section class="glass-card-static mb-3">
+            <div class="card-head"><h2><i class="bi bi-archive"></i>Full backup</h2></div>
+            <p class="small text-muted">One file with everything in the list{% if not is_ro %}, including sections, shifts, streams and teacher mapping{% endif %}. Restore it here or in another browser or computer.
+                It contains {{ 'results of your region' if is_ro else 'student results' }}, so keep it in a safe place.</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-primary-custom btn-sm" id="mdBackup" type="button"><i class="bi bi-download me-1"></i>Download full backup</button>
+                <label class="btn btn-outline-custom btn-sm mb-0" tabindex="0" id="mdRestoreLabel"><i class="bi bi-upload me-1"></i>Restore a backup<input type="file" id="mdRestore" accept=".json,application/json" hidden></label>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Before anything is restored you see what the file contains and what it replaces.</p>
+        </section>
+        <section class="glass-card-static">
+            <div class="card-head"><h2><i class="bi bi-trash3"></i>Shared computer?</h2></div>
+            <p class="small text-muted">Results stay in this browser{% if cu %} after you log out{% else %} after you close it{% endif %}, so the next person using this computer could {{ 'reach them with your login' if cu else 'open them' }}. Remove them when you have finished.</p>
+            <button class="btn btn-danger-custom btn-sm" type="button" data-remove-my-data><i class="bi bi-trash3 me-1"></i>Remove my data from this device</button>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    'use strict';
+    var D = window.KVSData, S = window.KVSStore, L = window.KVSLocal, esc = L.esc;
+    function $(id) { return document.getElementById(id); }
+    function say(msg, bad) {
+        $('mdAlert').innerHTML = '<div class="alert-custom ' + (bad ? 'alert-error' : '') + ' mb-3" role="status"><i class="bi bi-' +
+            (bad ? 'exclamation-triangle' : 'check-circle') + ' me-2"></i>' + esc(msg) + '</div>';
+    }
+    function load() {
+        D.current().then(function (d) {
+            var what = D.describe(d);
+            $('mdList').innerHTML = what.length ? what.map(function (w) {
+                return '<div class="kv-row"><span class="k"><i class="bi ' + w.icon + ' me-2"></i>' + esc(w.title) + '</span><span class="v">' + esc(w.detail) + '</span></div>';
+            }).join('') : '<p class="text-muted small mb-2">Nothing of yours is stored in this browser.</p>';
+            $('mdBackup').disabled = !what.length;
+        }).catch(function (e) { say(e.message, true); });
+        S.getSetting(L.scope + '|last_backup', null).then(function (t) { $('mdLast').textContent = t ? new Date(t).toLocaleString() : 'Never'; });
+        S.estimate().then(function (e) { $('mdSize').textContent = e ? S.formatBytes(e.usage) : '—'; });
+        S.getWorkspace(L.scope).then(L.updateChrome).catch(function () {});
+        D.updateButtons();
+    }
+    $('mdBackup').addEventListener('click', function () {
+        D.backup().then(function (what) { say(what ? 'Full backup downloaded. It contains results: keep it secure.' : 'There is nothing to back up yet.', !what); load(); },
+            function (e) { say(e.message, true); });
+    });
+    $('mdRestoreLabel').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('mdRestore').click(); } });
+    $('mdRestore').addEventListener('change', function (e) {
+        var f = e.target.files[0];
+        e.target.value = '';
+        if (f) D.restore(f).then(function (m) { if (m) { say(m); load(); } }).catch(function (x) { say(x.message, true); });
+    });
+    if (/[?&]removed=1/.test(location.search)) {
+        say('Your data has been removed from this browser. Files you downloaded, such as Excel reports, are still in the Downloads folder.');
+        history.replaceState(null, '', location.pathname);
+    }
+    load();
+})();
+</script>
+{% endblock %}

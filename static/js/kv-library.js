@@ -303,34 +303,23 @@
         }
     });
 
-    // ------------------------------------------------------ backup/restore
+    // ------------------------------- backup/restore (everything stored, my-data.js)
     $('backupBtn').addEventListener('click', function () {
-        S.makeBackup(scope, 'kv').then(function (b) {
-            if (!b.records.length) { alertBox('There is nothing to back up yet.', 'error'); return; }
-            window.KVSLocal.saveBlob(new Blob([JSON.stringify(b)], { type: 'application/json' }),
-                'kvs-results-library-' + (kv.kv_code || 'kv') + '-' + new Date().toISOString().slice(0, 10) + '.json');
-            alertBox('Backup downloaded. It contains student-level results — keep it secure.');
-        });
+        window.KVSData.backup().then(function (what) {
+            if (what) alertBox('Full backup downloaded: ' + esc(what.map(function (w) { return w.title; }).join(', ')) + '. It contains student results, so keep it secure.');
+            else alertBox('There is nothing to back up yet.', 'error');
+        }).catch(function (err) { alertBox(esc(err.message), 'error'); });
     });
 
     $('restoreInput').addEventListener('change', function (e) {
         var f = e.target.files[0];
         e.target.value = '';
         if (!f) return;
-        f.text().then(function (txt) {
-            var obj;
-            try { obj = JSON.parse(txt); } catch (x) { throw new Error('The backup file is not valid JSON.'); }
-            var r = S.readBackup(scope, 'kv', obj);
-            if (r.errors.length) throw new Error(r.errors.slice(0, 5).join(' '));
-            var foreign = r.records.filter(function (x) { return x.kv.id !== kv.id; });
-            if (foreign.length) throw new Error('This backup belongs to a different Vidyalaya and cannot be restored into this account.');
-            var years = {};
-            storedYears().forEach(function (y) { years[y] = true; });
-            r.records.forEach(function (x) { years[x.exam_year] = true; });
-            if (Object.keys(years).length > MAX_YEARS) throw new Error('Restoring would exceed five academic years. Delete some years first.');
-            var overlap = r.records.filter(function (x) { return findRec(x.exam_year, x.class_level); }).length;
-            if (!confirm('Restore ' + r.records.length + ' dataset(s)' + (overlap ? ', replacing ' + overlap + ' stored dataset(s)' : '') + '?')) return null;
-            return S.putMany('kv_years', r.records).then(function () { alertBox('Restored ' + r.records.length + ' dataset(s).'); return load(); });
+        window.KVSData.restore(f).then(function (msg) {
+            if (!msg) return null;
+            alertBox(esc(msg));
+            S.getWorkspace(scope).then(window.KVSLocal.updateChrome);
+            return load();
         }).catch(function (err) { alertBox(esc(err.message), 'error'); });
     });
 

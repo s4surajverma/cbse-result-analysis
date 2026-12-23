@@ -279,10 +279,10 @@ def test_suspension_and_password_reset_end_sessions(client, kvs, app_module):
     assert r.status_code == 403 and "suspended" in r.text
     sa.post(f"/superuser/accounts/{_user_id(email)}/action", data={"action": "reactivate"})
     assert _login(client, email).status_code == 303
-    sa.post(f"/superuser/accounts/{_user_id(email)}/action", data={"action": "reset_password", "new_password": "NewPass123"})
+    temporary = sa.post(f"/superuser/accounts/{_user_id(email)}/temporary-password").json()["password"]
     assert client.get("/kv/library", follow_redirects=False).status_code == 303
     assert _login(client, email).status_code == 401
-    assert _login(client, email, "NewPass123").status_code == 303
+    assert _login(client, email, temporary).status_code == 303
 
 
 def test_rejected_user_sees_reason(client, kvs, app_module):
@@ -331,3 +331,123 @@ def test_successful_logins_are_not_rate_limited(client, app_module):
     for _ in range(10):
         client.post("/superuser/login", data={"username": "admin", "password": "wrong"})
     assert client.post("/superuser/login", data={"username": "admin", "password": "wrong"}).status_code == 429
+
+
+# ---------------------------------------------------------------------------
+# Password change and password help
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def account(client, kvs, app_module):
+    """An approved KV account; returns its e-mail address."""
+    email = f"pw{kvs['n']}@kvs.gov.in"
+    _register_kv(client, email, kvs[kvs["codes"][0]], _region_id(app_module, "Patna"))
+    _approve(app_module, email)
+    return email
+
+
+def test_login_leaves_the_database_free(client, account, app_module, monkeypatch):
+    """Nothing stays locked once the reply is ready, or a second login at the same moment would fail."""
+    import sqlite3
+    from database import engine
+    home, free = app_module._home_for, []
+
+    def check(role):
+        other = sqlite3.connect(engine.url.database, timeout=0)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            free.append(True)
+        except sqlite3.OperationalError:
+            free.append(False)
+        finally:
+            other.close()
+        return home(role)
+    monkeypatch.setattr(app_module, "_home_for", check)
+    assert _login(client, account).status_code == 303 and free == [True]
+
+
+def _change(client, current, new, confirm=None):
+    return client.post("/account/password", data={"current_password": current, "password": new,
+                                                  "password_confirm": new if confirm is None else confirm}, follow_redirects=False)
+
+
+def _temporary(sa, email):
+    r = sa.post(f"/superuser/accounts/{_user_id(email)}/temporary-password")
+    assert r.status_code == 200, r.text
+    return r.json()["password"]
+
+
+def test_user_changes_own_password(client, account, app_module):
+    assert _change(client, "Passw0rd123", "Better1pass").headers["location"].startswith("/login")   # not logged in
+    other = TestClient(app_module.app)
+    assert _login(client, account).status_code == _login(other, account).status_code == 303
+    for args, text in [(("wrong", "Better1pass"), "Current password is not correct"),
+                       (("Passw0rd123", "short1"), "at least 8 characters"),
+                       (("Passw0rd123", "Better1pass", "Better2pass"), "do not match"),
+                       (("Passw0rd123", "Passw0rd123"), "different from the current")]:
+        r = _change(client, *args)
+        assert r.status_code == 400 and text in r.text
+    assert _change(client, "Passw0rd123", "Better1pass").headers["location"] == "/account?changed=1"
+    assert "Your password is changed" in client.get("/account?changed=1").text      # still logged in here
+    assert other.get("/account", follow_redirects=False).status_code == 303          # logged out elsewhere
+    fresh = TestClient(app_module.app)
+    assert _login(fresh, account).status_code == 401
+    assert _login(fresh, account, "Better1pass").status_code == 303
+
+
+def test_wrong_current_password_is_limited(client, account):
+    _login(client, account)
+    for _ in range(10):
+        _change(client, "wrong", "Better1pass")
+    assert _change(client, "Passw0rd123", "Better1pass").status_code == 429
+
+
+def test_forgotten_password(client, account, app_module):
+    """User asks, Superadmin gives a temporary password, user chooses an own one."""
+    known, unknown = (client.post("/forgot-password", data={"email": e}) for e in (account.upper(), "nobody@kvs.gov.in"))
+    assert known.status_code == unknown.status_code == 200 and known.text == unknown.text      # reveals nothing
+    client.post("/forgot-password", data={"email": account})
+    sa, asked = _sa_login(TestClient(app_module.app)), f"{account} · 9876543210 · asked"
+    html = sa.get("/superuser/accounts").text
+    assert "Password help requested" in html and html.count(asked) == 1
+    assert _login(client, account).status_code == 303                        # asking alone changes nothing
+    assert asked not in sa.get("/superuser/accounts").text                   # and is settled by a normal login
+
+    client.post("/forgot-password", data={"email": account})
+    first, password = _temporary(sa, account), _temporary(sa, account)
+    assert asked not in sa.get("/superuser/accounts").text
+    assert client.get("/kv/library", follow_redirects=False).status_code == 303     # old session ended
+    assert _login(client, account).status_code == _login(client, account, first).status_code == 401
+    assert _login(client, account, password).headers["location"] == "/account"
+    assert client.get("/kv/library", follow_redirects=False).headers["location"] == "/account"
+    page = client.get("/account").text
+    assert "temporary password" in page and "currentPassword" not in page    # not asked for it a second time
+    for new, text in [("abc", "at least 8 characters"), (password, "different from the current")]:
+        r = _change(client, "", new)
+        assert r.status_code == 400 and text in r.text and "currentPassword" not in r.text
+    assert _change(client, "", "Mine1pass").status_code == 303
+    assert client.get("/kv/library").status_code == 200
+    assert _change(client, "", "Other1pass").status_code == 400              # from now on the current password is needed
+    assert _login(TestClient(app_module.app), account, "Mine1pass").headers["location"] == "/kv/library"
+
+
+def test_password_request_can_be_ignored(client, account, app_module):
+    client.post("/forgot-password", data={"email": account})
+    sa = _sa_login(TestClient(app_module.app))
+    sa.post(f"/superuser/accounts/{_user_id(account)}/action", data={"action": "ignore_request"})
+    assert f"{account} · 9876543210 · asked" not in sa.get("/superuser/accounts").text
+    assert _login(client, account).status_code == 303
+
+
+def test_temporary_password_is_for_approved_accounts_and_the_superadmin_only(client, account, app_module):
+    import auth
+    url = f"/superuser/accounts/{_user_id(account)}/temporary-password"
+    assert client.post(url).status_code == 403
+    _login(client, account)
+    assert client.post(url).status_code == 403
+    sa = _sa_login(TestClient(app_module.app))
+    sa.post(f"/superuser/accounts/{_user_id(account)}/action", data={"action": "suspend"})
+    assert sa.post(url).status_code == 404
+    made = {auth.temporary_password() for _ in range(300)}
+    assert len(made) > 290 and not [p for p in made if auth.password_error(p) or not p.isalnum() or p != p.lower()]
+

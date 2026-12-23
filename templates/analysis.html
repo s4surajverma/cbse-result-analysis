@@ -86,7 +86,8 @@
                     <th rowspan="2" colspan="2" class="align-middle">Class / Group</th>
                     <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">No. of
                         Students</th>
-                    <th rowspan="2" class="align-middle">Pass%</th>
+                    <th rowspan="2" class="align-middle" title="Passed ÷ appeared (compartment not counted)">Pass%</th>
+                    <th rowspan="2" class="align-middle" title="(Passed + compartment) ÷ appeared">Pass% incl. Comp</th>
                     <th rowspan="2" class="align-middle">P.I.</th>
                     <th rowspan="2" class="align-middle text-center">Avg. %</th>
                     <th colspan="6" class="text-center" style="border-bottom:1px solid rgba(255,255,255,0.1)">Students
@@ -123,6 +124,7 @@
                     <td>{{ summary.total_comp }}</td>
                     <td>{{ summary.total_essential_repeat }}</td>
                     <td><span class="badge-custom badge-pass">{{ summary.pass_percentage|format_number }}%</span></td>
+                    <td>{{ summary.pass_incl_comp_percentage|format_number }}%</td>
                     <td style="color:var(--accent)">{{ summary.average_pi|format_number }}</td>
                     <td style="color:var(--primary-light)">{{ gender.Total.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ gender.Total.buckets['90-100'] }}</td>
@@ -145,6 +147,7 @@
                     <td>{{ gender.M.comp }}</td>
                     <td>{{ gender.M.fail|default(0) }}</td>
                     <td><span class="badge-custom badge-pass">{{ gender.M.pass_percentage|format_number }}%</span></td>
+                    <td>{{ gender.M.pass_incl_comp_percentage|format_number }}%</td>
                     <td>{{ gender.M.average_pi|format_number }}</td>
                     <td style="color:var(--primary-light)">{{ gender.M.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ gender.M.buckets['90-100'] }}</td>
@@ -167,6 +170,7 @@
                     <td>{{ gender.F.comp }}</td>
                     <td>{{ gender.F.fail|default(0) }}</td>
                     <td><span class="badge-custom badge-pass">{{ gender.F.pass_percentage|format_number }}%</span></td>
+                    <td>{{ gender.F.pass_incl_comp_percentage|format_number }}%</td>
                     <td>{{ gender.F.average_pi|format_number }}</td>
                     <td style="color:var(--primary-light)">{{ gender.F.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ gender.F.buckets['90-100'] }}</td>
@@ -198,6 +202,7 @@
                     <td>{{ st.comp }}</td>
                     <td>{{ st.fail }}</td>
                     <td><span class="badge-custom badge-pass">{{ st.pass_percentage|format_number }}%</span></td>
+                    <td>{{ st.pass_incl_comp_percentage|format_number }}%</td>
                     <td>{{ st.mean_pi|format_number }}</td>
                     <td style="color:var(--primary-light)">{{ st.avg_pct|default(0)|format_number }}%</td>
                     <td>{{ st.buckets['90-100'] }}</td>
@@ -217,6 +222,7 @@
             </tbody>
         </table>
     </div>
+    <p class="method-note mt-2 mb-0">Pass% = passed ÷ appeared; compartment is counted only in “Pass% incl. Comp”. P.I. = N×W ÷ (grades × 8) × 100 over the subjects of the selected mode, for all candidates who appeared.</p>
 </div>
 
 <!-- ── Top 10 Students (Main 5 & Best 5) ── -->
@@ -243,14 +249,14 @@
                         {% for t in toppers_main5 %}
                         <tr>
                             <td>
-                                {% if loop.index == 1 %}
+                                {% if t.rank == 1 %}
                                 <span class="rank-medal" title="Gold Medal">🥇</span>
-                                {% elif loop.index == 2 %}
+                                {% elif t.rank == 2 %}
                                 <span class="rank-medal" title="Silver Medal">🥈</span>
-                                {% elif loop.index == 3 %}
+                                {% elif t.rank == 3 %}
                                 <span class="rank-medal" title="Bronze Medal">🥉</span>
                                 {% else %}
-                                <span class="rank-other">{{ loop.index }}</span>
+                                <span class="rank-other">{{ t.rank }}</span>
                                 {% endif %}
                             </td>
                             <td>{{ t.roll_no }}</td>
@@ -290,14 +296,14 @@
                         {% for t in toppers_best5 %}
                         <tr>
                             <td>
-                                {% if loop.index == 1 %}
+                                {% if t.rank == 1 %}
                                 <span class="rank-medal" title="Gold Medal">🥇</span>
-                                {% elif loop.index == 2 %}
+                                {% elif t.rank == 2 %}
                                 <span class="rank-medal" title="Silver Medal">🥈</span>
-                                {% elif loop.index == 3 %}
+                                {% elif t.rank == 3 %}
                                 <span class="rank-medal" title="Bronze Medal">🥉</span>
                                 {% else %}
-                                <span class="rank-other">{{ loop.index }}</span>
+                                <span class="rank-other">{{ t.rank }}</span>
                                 {% endif %}
                             </td>
                             <td>{{ t.roll_no }}</td>

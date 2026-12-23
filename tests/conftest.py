@@ -35,7 +35,8 @@ def client(app_module):
     import auth
     auth.login_email_limiter._events.clear()
     auth.login_ip_limiter._events.clear()
-    auth.register_limiter._events.clear()
+    for limiter in (auth.register_limiter, auth.reset_email_limiter, auth.reset_ip_limiter, auth.password_limiter):
+        limiter._events.clear()
     app_module._superuser_limiter._events.clear()
     with TestClient(app_module.app, base_url="http://testserver") as c:
         yield c

@@ -47,10 +47,9 @@ from core.aggregation import (
     get_subject_toppers,
 )
 from core.calculation import calculate_batch_pi
-from core.gazette import decode_bytes, detect_class_from_text, looks_binary
-from core.parser import parse_cbse_file_content
+from core.gazette import decode_bytes, detect_class_from_text, inspect_gazette, looks_binary
 from core.subject_master import get_subject_name
-from core.teacher_aggregation import aggregate_teacher_data
+from core.teacher_aggregation import aggregate_teacher_data, shared_classes, teachers_by_class
 
 CLASSES = ("CLASS_X", "CLASS_XII")
 
@@ -95,6 +94,7 @@ def get_env(templates_dir=None):
         env.globals["line_chart"] = charts.line_chart
         env.globals["hbar"] = charts.hbar
         env.globals["scatter"] = charts.scatter
+        env.globals["deviation_columns"] = charts.deviation_columns
         _ENV = env
     return _ENV
 
@@ -231,7 +231,9 @@ def _ctx_upload(ws, q):
 
 
 def _ctx_export(ws, q):
-    return "export.html", {"school": None, "has_x": "CLASS_X" in ws, "has_xii": "CLASS_XII" in ws}
+    from core.report_settings import SHEET_GROUPS, clean_settings
+    return "export.html", {"sheet_groups": [(key, name) for key, name, _ in SHEET_GROUPS], "school": None, "has_x": "CLASS_X" in ws, "has_xii": "CLASS_XII" in ws,
+                           "print_settings": clean_settings(ws.get("report_settings"))}
 
 
 def _ctx_analysis(ws, q, class_level):
@@ -354,6 +356,7 @@ def _ctx_teachers(ws, q, cl):
         teacher_agg = aggregate_teacher_data(calculated, cl, ws.get("mappings", []), ws.get("teachers", {}))
     return "teacher_analysis.html", {
         "class_level": cl, "class_label": _class_label(cl), "teacher_data": teacher_agg,
+        "shared_classes": shared_classes(ws.get("mappings", []), ws.get("teachers", {}) or {}, cl),
         "no_data": not calculated, "format_version": _get_meta(ws).get("format_version", "2025"),
     }
 
@@ -480,19 +483,15 @@ def api_analysis_summary(ws, class_level):
     }
 
 
-def _mapping_dict(ws, class_level):
-    d = {}
-    for m in ws.get("mappings", []) or []:
-        if m.get("class_level") == class_level:
-            d[(m.get("section") or "A", m.get("shift") or 1, m.get("subject_code", ""))] = m.get("teacher_id")
-    return d
+def _teaches(mapping, key, teacher_id):
+    return any(str(t) == str(teacher_id) for t in mapping.get(key, ()))
 
 
 def api_teacher_subject(ws, class_level, teacher_id, subject_code, filter_type):
     calculated = _get_calculated(ws, class_level)
     if not calculated:
         return 200, []
-    mapping_dict = _mapping_dict(ws, class_level)
+    mapping = teachers_by_class(ws.get("mappings"), class_level)
     results = []
     for student in calculated:
         section = str(student.get("section", "A")).strip().upper()
@@ -500,8 +499,7 @@ def api_teacher_subject(ws, class_level, teacher_id, subject_code, filter_type):
             shift = int(student.get("shift") or 1)
         except (ValueError, TypeError):
             shift = 1
-        tid = mapping_dict.get((section, shift, subject_code))
-        if str(tid) != str(teacher_id):
+        if not _teaches(mapping, (section, shift, subject_code), teacher_id):
             continue
         for sub in student.get("subjects", []):
             if str(sub.get("subject_code")) == subject_code:
@@ -520,6 +518,7 @@ def api_teacher_subject(ws, class_level, teacher_id, subject_code, filter_type):
                     "category": _gender_label(student), "section": student.get("section") or "A",
                     "marks": sub.get("marks", ""), "grade": sub.get("grade", ""),
                     "overall_status": student.get("result_status", ""),
+                    "subject_code": f"{get_subject_name(class_level, subject_code)} ({subject_code})",
                 })
                 break
     return 200, results
@@ -529,7 +528,7 @@ def api_teacher_section(ws, class_level, teacher_id, section, filter_type):
     calculated = _get_calculated(ws, class_level)
     if not calculated:
         return 200, []
-    mapping_dict = _mapping_dict(ws, class_level)
+    mapping = teachers_by_class(ws.get("mappings"), class_level)
     results = []
     for student in calculated:
         stu_section = str(student.get("section", "A")).strip().upper()
@@ -541,8 +540,7 @@ def api_teacher_section(ws, class_level, teacher_id, section, filter_type):
             shift = 1
         for sub in student.get("subjects", []):
             subject_code = str(sub.get("subject_code"))
-            tid = mapping_dict.get((stu_section, shift, subject_code))
-            if str(tid) != str(teacher_id):
+            if not _teaches(mapping, (stu_section, shift, subject_code), teacher_id):
                 continue
             grade = str(sub.get("grade", "")).strip().upper()
             marks_str = str(sub.get("marks", "0")).strip()
@@ -568,8 +566,14 @@ def api_teacher_section(ws, class_level, teacher_id, section, filter_type):
 # Mutating operations (return the updated workspace for local persistence)
 # ---------------------------------------------------------------------------
 
-def upload_result(ws, raw_bytes, class_level=None, filename=""):
-    """Local replacement for POST /api/upload/result. Returns (status, body, new_ws|None)."""
+def upload_result(ws, raw_bytes, class_level=None, filename="", confirmed=False):
+    """
+    Local replacement for POST /api/upload/result. Returns (status, body, new_ws|None).
+
+    The file gets the same checks as the Results Library (core/gazette.py). A file with
+    several schools is refused; if the file looks incomplete, status 409 with the warnings
+    is returned and nothing is stored until the user confirms (confirmed=True).
+    """
     text = decode_bytes(raw_bytes)
     if looks_binary(text):
         return 400, {"error": "This does not appear to be a plain-text CBSE gazette file."}, None
@@ -578,9 +582,19 @@ def upload_result(ws, raw_bytes, class_level=None, filename=""):
     if effective_class_level not in CLASSES:
         return 400, {"error": "Invalid class level. Provide class_level or upload a detectable CBSE result text file.",
                      "detected_class_level": detected_class_level}, None
-    students, metadata = parse_cbse_file_content(text)
+    found = inspect_gazette(text)
+    students = found["students"]
     if not students:
         return 400, {"error": "No students parsed from the file."}, None
+    schools = [s for s in found["schools"] if s["school_code"]]
+    if len(schools) > 1:
+        names = ", ".join(f"{s['school_name'] or 'Unknown'} ({s['school_code']})" for s in schools[:3])
+        more = f" and {len(schools) - 3} more" if len(schools) > 3 else ""
+        return 400, {"error": f"This file contains results of {len(schools)} schools: {names}{more}. "
+                              f"Single-year analysis works on one school at a time. Please upload the file of your own school."}, None
+    metadata = {"exam_year": found["exam_year"], "school_code": schools[0]["school_code"] if schools else None,
+                "school_name": schools[0]["school_name"] if schools else None,
+                "format_version": found["format_version"]}
 
     ws = copy.deepcopy(ws or {})
     existing_meta = ws.get("meta", {}) or {}
@@ -601,6 +615,14 @@ def upload_result(ws, raw_bytes, class_level=None, filename=""):
                                   f"but session contains data for year '{existing_exam_year}'. "
                                   f"Either upload files of the same exam year or delete existing data first."}, None
 
+    warnings = [w for w in found["warnings"] if not w.startswith("Examination year")]
+    if not found["exam_year"]:
+        warnings.append("Examination year was not found in the file header, so the reports will not show it.")
+    if warnings and not confirmed:
+        return 409, {"needs_confirmation": True, "warnings": warnings, "student_count": len(students),
+                     "class_level": effective_class_level,
+                     "error": "Please check this file before it is used: " + " ".join(warnings)}, None
+
     ws[effective_class_level] = students
     ws["meta"] = {
         "school_name": metadata.get("school_name", ""), "exam_year": metadata.get("exam_year", ""),
@@ -608,6 +630,16 @@ def upload_result(ws, raw_bytes, class_level=None, filename=""):
     }
     return 200, {"success": True, "message": f"Parsed {len(students)} students for {effective_class_level}.",
                  "metadata": metadata, "class_level": effective_class_level}, ws
+
+
+def save_report_settings(ws, form):
+    """Address line and signatories printed on the Excel reports."""
+    from core.report_settings import clean_settings
+    ws = copy.deepcopy(ws or {})
+    ws["report_settings"] = clean_settings({"address": form.get("address"),
+                                            "signatories": [form.get("signatory1"), form.get("signatory2")]
+                                            if form.get("signatory1") or form.get("signatory2") else []})
+    return 200, {"success": True, "message": "Saved. Used for every report you download from this browser."}, ws
 
 
 def delete_results(ws, class_level):
@@ -626,7 +658,7 @@ def upload_students_master(ws, raw_bytes):
     except Exception as e:
         return 400, {"error": f"Cannot read Excel file: {str(e)}"}, None
     ws = copy.deepcopy(ws or {})
-    imported = skipped = 0
+    imported = updated = unchanged = 0
     for sheet_name, class_level in {"CLASS X": "CLASS_X", "CLASS XII": "CLASS_XII"}.items():
         if sheet_name not in wb.sheetnames:
             continue
@@ -636,14 +668,10 @@ def upload_students_master(ws, raw_bytes):
             if not roll_no:
                 continue
             roll_no = str(roll_no).strip()
-            ws.setdefault("students", {})
-            if roll_no in ws["students"]:
-                skipped += 1
-                continue
             name = str(sh.cell(row=row_idx, column=2).value or "").strip()
             gender_raw = str(sh.cell(row=row_idx, column=3).value or "").strip()
             gender = "M" if gender_raw.lower() in ("boy", "m", "male") else "F" if gender_raw.lower() in ("girl", "f", "female") else ""
-            section = str(sh.cell(row=row_idx, column=4).value or "A").strip().upper()
+            section = str(sh.cell(row=row_idx, column=4).value or "").strip().upper()
             if class_level == "CLASS_XII":
                 stream = str(sh.cell(row=row_idx, column=5).value or "").strip()
                 shift_val = sh.cell(row=row_idx, column=6).value
@@ -651,13 +679,27 @@ def upload_students_master(ws, raw_bytes):
                 stream = ""
                 shift_val = sh.cell(row=row_idx, column=5).value
             try:
-                shift = int(shift_val) if shift_val else 1
+                shift = int(shift_val) if shift_val else None
             except (ValueError, TypeError):
-                shift = 1
-            ws["students"][roll_no] = {"roll_no": roll_no, "class_level": class_level, "name": name,
-                                       "gender": gender, "section": section, "shift": shift, "stream": stream}
-            imported += 1
-    return 200, {"success": True, "message": f"Imported {imported} students. Skipped {skipped} duplicates."}, ws
+                shift = None
+            # A roll number already stored is corrected from the new file; a blank cell keeps the stored value.
+            students = ws.setdefault("students", {})
+            old = students.get(roll_no)
+            base = old or {"name": "", "gender": "", "section": "A", "shift": 1, "stream": ""}
+            new = {"roll_no": roll_no, "class_level": class_level, "name": name or base.get("name", ""),
+                   "gender": gender or base.get("gender", ""), "section": section or base.get("section") or "A",
+                   "shift": shift or base.get("shift") or 1, "stream": stream or base.get("stream", "")}
+            if old is None:
+                imported += 1
+            elif new != old:
+                updated += 1
+            else:
+                unchanged += 1
+            students[roll_no] = new
+    msg = f"Imported {imported} new students."
+    if updated or unchanged:
+        msg += f" Updated {updated}, {unchanged} unchanged."
+    return 200, {"success": True, "message": msg}, ws
 
 
 def delete_students_master(ws):
@@ -666,6 +708,130 @@ def delete_students_master(ws):
     if "students" in ws:
         ws["students"] = {}
     return 200, {"success": True, "message": f"Deleted {count} student records."}, ws
+
+
+STREAMS = ("Science", "Commerce", "Humanities", "Vocational")
+
+
+def _json_rows(form, key):
+    try:
+        rows = json.loads(form.get(key) or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def _clean_text(value, limit):
+    """Text typed on the setup page: one line, no markup characters."""
+    return " ".join(re.sub(r"[<>|]", "", str(value if value is not None else "")).split())[:limit].strip()
+
+
+def edit_students(ws, class_level, rows):
+    """
+    Sections, shifts and streams typed on the setup page. rows: [{roll_no, section, shift, stream}].
+    A blank section keeps what is stored, as in the Excel file; a blank stream means "from the subjects".
+    """
+    if class_level not in CLASSES:
+        return 400, {"error": "Invalid class level"}, None
+    ws = copy.deepcopy(ws or {})
+    students = ws.setdefault("students", {})
+    results = {str(s.get("roll_no")): s for s in ws.get(class_level, []) or []}
+    changed = 0
+    for row in rows:
+        roll = str(row.get("roll_no") or "").strip()
+        old = students.get(roll)
+        source = old or results.get(roll)
+        if old and old.get("class_level") != class_level:
+            return 400, {"error": f"Roll number {roll} is stored as a student of {_class_label(old.get('class_level'))}. "
+                                  "Correct it in the students file (Advanced Analysis)."}, None
+        if not source:
+            return 400, {"error": f"Roll number {_clean_text(roll, 20)} is not in the {_class_label(class_level)} result."}, None
+        section = _clean_text(row.get("section"), 10).upper() or (old or {}).get("section")
+        if not section:
+            continue
+        try:
+            shift = int(row.get("shift") or 1)
+        except (TypeError, ValueError):
+            shift = 0
+        if shift not in (1, 2):
+            return 400, {"error": f"Shift of roll number {roll} must be 1 or 2."}, None
+        stream = str(row.get("stream") or "").strip() if class_level == "CLASS_XII" else ""
+        if stream and stream not in STREAMS and stream != (old or {}).get("stream"):
+            return 400, {"error": f"Stream of roll number {roll} must be one of: {', '.join(STREAMS)}."}, None
+        new = {"roll_no": roll, "class_level": class_level, "name": source.get("name") or "",
+               "gender": source.get("gender") or "", "section": section, "shift": shift, "stream": stream}
+        if new != old:
+            students[roll] = new
+            changed += 1
+    missing = sum(1 for r in results if r not in students)
+    msg = f"Saved {changed} student{'' if changed == 1 else 's'}."
+    if missing:
+        msg += f" {missing} still without a section; they are counted in Section A, Shift 1 until you enter one."
+    return 200, {"success": True, "message": msg, "changed": changed, "missing": missing}, ws
+
+
+def _teacher_finder(ws, any_case=False):
+    """find(name or employee code, shift) -> teacher id; unknown teachers are added. find.created counts them."""
+    ws.setdefault("teachers", {})
+    ws.setdefault("teacher_seq_id", 1)
+    key = (lambda s: str(s).casefold()) if any_case else str
+    known = {key(t["name"]): t["id"] for t in ws["teachers"].values() if t.get("name")}
+    known.update({key(t["emp_code"]): t["id"] for t in ws["teachers"].values() if t.get("emp_code")})
+
+    def find(ref, shift):
+        teacher_id = known.get(key(ref))
+        if not teacher_id:
+            # The stored counter can be behind the list in a restored or older workspace
+            teacher_id = max([int(ws["teacher_seq_id"] or 1)] + [t + 1 for t in ws["teachers"] if isinstance(t, int)])
+            ws["teacher_seq_id"] = teacher_id + 1
+            ws["teachers"][teacher_id] = {"id": teacher_id, "emp_code": ref, "name": ref,
+                                          "designation": "", "assigned_shift": shift}
+            known[key(ref)] = teacher_id
+            find.created += 1
+        return teacher_id
+    find.created = 0
+    return find
+
+
+def _store_mapping(ws, class_level, wanted):
+    """
+    Replace the teachers of the given cells. wanted: {(section, shift, subject): [teacher ids]}; an empty
+    list clears the cell. Cells not named keep what is stored. Returns (changed cells, stored before).
+    """
+    ws.setdefault("mappings", [])
+    stored = teachers_by_class(ws["mappings"], class_level)
+    changed = {k: ids for k, ids in wanted.items() if set(stored.get(k, ())) != set(ids)}
+    ws["mappings"] = [m for m in ws["mappings"] if m.get("class_level") != class_level or
+                      (str(m.get("section") or "A").strip().upper(), m.get("shift") or 1,
+                       str(m.get("subject_code") or "")) not in changed]
+    ws["mappings"] += [{"class_level": class_level, "section": sec, "shift": shift, "subject_code": code, "teacher_id": t}
+                       for (sec, shift, code), ids in changed.items() for t in ids]
+    # Teachers who lost their last section through this correction
+    before = {t for k in changed for t in stored.get(k, ())}
+    for t in before - {m["teacher_id"] for m in ws["mappings"]}:
+        ws["teachers"].pop(t, None)
+    return changed, stored
+
+
+def edit_mapping(ws, class_level, cells):
+    """Teachers typed on the setup page. cells: [{section, shift, subject_code, teachers: "Name; Name"}]; blank clears."""
+    if class_level not in CLASSES:
+        return 400, {"error": "Invalid class level"}, None
+    ws = normalize_workspace(copy.deepcopy(ws or {}))
+    find, wanted = _teacher_finder(ws, any_case=True), {}
+    for cell in cells:
+        section, code = _clean_text(cell.get("section"), 10).upper(), _clean_text(cell.get("subject_code"), 10)
+        try:
+            shift = int(cell.get("shift") or 1)
+        except (TypeError, ValueError):
+            shift = 0
+        if not section or not code or shift < 1:
+            return 400, {"error": "A teacher must belong to a section, shift and subject."}, None
+        names = [_clean_text(n, 80) for n in str(cell.get("teachers") or "").split(";")]
+        wanted[(section, shift, code)] = list(dict.fromkeys(find(n, shift) for n in names if n))
+    changed, _ = _store_mapping(ws, class_level, wanted)
+    n = len(changed)
+    return 200, {"success": True, "message": f"Saved {n} change{'' if n == 1 else 's'}.", "changed": n}, ws
 
 
 def upload_mapping(ws, raw_bytes, class_level):
@@ -678,7 +844,6 @@ def upload_mapping(ws, raw_bytes, class_level):
         return 400, {"error": f"Cannot read Excel file: {str(e)}"}, None
     sh = wb.active
     ws = normalize_workspace(copy.deepcopy(ws or {}))
-    imported = skipped = 0
     subject_cols = {}
     for col_idx in range(3, sh.max_column + 1):
         header_val = str(sh.cell(row=3, column=col_idx).value or "").strip()
@@ -689,12 +854,10 @@ def upload_mapping(ws, raw_bytes, class_level):
         else:
             code = header_val
         subject_cols[col_idx] = code
-    ws.setdefault("teachers", {})
-    ws.setdefault("mappings", [])
-    ws.setdefault("teacher_seq_id", 1)
-    by_code = {t["emp_code"]: t["id"] for t in ws["teachers"].values() if t.get("emp_code")}
-    by_name = {t["name"]: t["id"] for t in ws["teachers"].values() if t.get("name")}
-    teachers_created = 0
+    find = _teacher_finder(ws)
+    # {(section, shift, subject): [teacher ids]} of THIS file; repeated rows or names
+    # separated by ";" mean that the teachers share the section
+    in_file = {}
     for row_idx in range(4, sh.max_row + 1):
         section = sh.cell(row=row_idx, column=1).value
         shift_val = sh.cell(row=row_idx, column=2).value
@@ -706,31 +869,29 @@ def upload_mapping(ws, raw_bytes, class_level):
         except (ValueError, TypeError):
             shift = 1
         for col_idx, sub_code in subject_cols.items():
-            teacher_ref = sh.cell(row=row_idx, column=col_idx).value
-            if not teacher_ref:
-                continue
-            teacher_ref = str(teacher_ref).strip()
-            teacher_id = by_code.get(teacher_ref) or by_name.get(teacher_ref)
-            if not teacher_id:
-                teacher_id = ws["teacher_seq_id"]
-                ws["teacher_seq_id"] += 1
-                ws["teachers"][teacher_id] = {"id": teacher_id, "emp_code": teacher_ref, "name": teacher_ref,
-                                              "designation": "", "assigned_shift": shift}
-                by_code[teacher_ref] = teacher_id
-                by_name[teacher_ref] = teacher_id
-                teachers_created += 1
-            exists = any(m["class_level"] == class_level and m["section"] == section and m["shift"] == shift
-                         and m["subject_code"] == sub_code and m["teacher_id"] == teacher_id
-                         for m in ws["mappings"])
-            if exists:
-                skipped += 1
-                continue
-            ws["mappings"].append({"class_level": class_level, "section": section, "shift": shift,
-                                   "subject_code": sub_code, "teacher_id": teacher_id})
-            imported += 1
-    msg = f"Imported {imported} mappings. Skipped {skipped} duplicates."
-    if teachers_created:
-        msg += f" Auto-created {teachers_created} new teacher(s)."
+            for teacher_ref in str(sh.cell(row=row_idx, column=col_idx).value or "").split(";"):
+                teacher_ref = teacher_ref.strip()
+                if not teacher_ref:
+                    continue
+                teacher_id = find(teacher_ref, shift)
+                ids = in_file.setdefault((section, shift, sub_code), [])
+                if teacher_id not in ids:
+                    ids.append(teacher_id)
+
+    # A filled cell replaces what was stored for that section and subject; blank cells keep it.
+    changed, stored = _store_mapping(ws, class_level, in_file)
+    imported = sum(len(ids) for k, ids in changed.items() if k not in stored)
+    replaced = sum(1 for k in changed if k in stored)
+    unchanged = len(in_file) - len(changed)
+
+    msg = f"Imported {imported} mappings."
+    if replaced or unchanged:
+        msg += f" Replaced {replaced}, {unchanged} unchanged."
+    if find.created:
+        msg += f" Auto-created {find.created} new teacher(s)."
+    shared = sum(1 for ids in in_file.values() if len(ids) > 1)
+    if shared:
+        msg += f" {shared} section-subject(s) are shared by more than one teacher; the full section is counted for each of them."
     return 200, {"success": True, "message": msg}, ws
 
 
@@ -793,7 +954,7 @@ def _get_export_data(ws, class_level):
         "stream_summary": aggregate_stream_wise(calc) if class_level == "CLASS_XII" else {},
         "toppers_data_main5": toppers_summary.get("main_5", []),
         "toppers_data_best5": toppers_summary.get("best_5", []),
-        "subject_toppers": get_subject_toppers(calc, class_level, {}, {}),
+        "sub_toppers_data": get_subject_toppers(calc, class_level, {}, {}),
         "students_90_main": get_90plus_main_students(calc, class_level),
         "students_90_best5": get_90plus_best5_students(calc, class_level),
         "students_a1": get_all_a1_students(calc, class_level),
@@ -813,6 +974,11 @@ def _tmp_xlsx():
     return f.name
 
 
+def _export_name(base, sheets, fmt):
+    """Result_Analysis_CLASS_X.xlsx, …_teachers.xlsx for one part, …_selected.xlsx for several; .pdf for a PDF."""
+    return base + (f"_{sheets[0]}" if len(sheets) == 1 else "_selected" if sheets else "") + "." + fmt
+
+
 def _read_and_remove(path):
     with open(path, "rb") as fh:
         data = fh.read()
@@ -823,40 +989,54 @@ def _read_and_remove(path):
     return data
 
 
-def export_class(ws, class_level):
+def export_class(ws, class_level, sheets=(), fmt="xlsx"):
     from core.excel_export import export_to_excel
+    from core.report_settings import NothingToExport
     data = _get_export_data(ws, class_level)
     if not data:
         return 400, {"error": f"No data for {class_level}"}, None
     meta = _get_meta(ws)
-    path = _tmp_xlsx()
-    export_to_excel(
-        students=data["students"], kv_summary=data["kv_summary"], subject_summary=data["subject_summary"],
-        output_path=path, main_class=data["main_class"], stream_data=data["stream_summary"],
-        toppers_data_main5=data.get("toppers_data_main5"), toppers_data_best5=data.get("toppers_data_best5"),
-        sub_toppers_data=data["subject_toppers"], students_90_main=data.get("students_90_main"),
-        students_90_best5=data.get("students_90_best5"), students_a1=data["students_a1"],
-        students_a1_main=data["students_a1_main"], students_a1_best5=data["students_a1_best5"],
-        failure_analysis_data=data["failure_analysis_data"], shift_label=None,
-        teacher_data=data["teacher_data"], section_data=data.get("section_data"),
-        shift_data=data.get("shift_data"), subject_shift_agg=data.get("subject_shift_agg"),
-        format_version=data.get("format_version", "2025"), exam_year=meta.get("exam_year", ""),
-        school_name=meta.get("school_name", ""), kv_summary_rows=data.get("kv_summary_rows", []),
-    )
-    return 200, _read_and_remove(path), f"Result_Analysis_{class_level}.xlsx"
+    path = _tmp_xlsx() if fmt == "xlsx" else None
+    try:
+        pdf = export_to_excel(
+            students=data["students"], kv_summary=data["kv_summary"], subject_summary=data["subject_summary"],
+            output_path=path, main_class=data["main_class"], stream_data=data["stream_summary"],
+            toppers_data_main5=data.get("toppers_data_main5"), toppers_data_best5=data.get("toppers_data_best5"),
+            sub_toppers_data=data["sub_toppers_data"], students_90_main=data.get("students_90_main"),
+            students_90_best5=data.get("students_90_best5"), students_a1=data["students_a1"],
+            students_a1_main=data["students_a1_main"], students_a1_best5=data["students_a1_best5"],
+            failure_analysis_data=data["failure_analysis_data"], shift_label=None,
+            teacher_data=data["teacher_data"], section_data=data.get("section_data"),
+            shift_data=data.get("shift_data"), subject_shift_agg=data.get("subject_shift_agg"),
+            format_version=data.get("format_version", "2025"), exam_year=meta.get("exam_year", ""),
+            school_name=meta.get("school_name", ""), kv_summary_rows=data.get("kv_summary_rows", []),
+            report_settings=ws.get("report_settings"), sheets=sheets,
+        )
+    except NothingToExport as e:
+        if path:
+            _read_and_remove(path)
+        return 400, {"error": str(e)}, None
+    return 200, _read_and_remove(path) if path else pdf, _export_name(f"Result_Analysis_{class_level}", sheets, fmt)
 
 
-def export_combined(ws):
+def export_combined(ws, sheets=(), fmt="xlsx"):
     from core.excel_export import export_combined_report
+    from core.report_settings import NothingToExport
     data_x = _get_export_data(ws, "CLASS_X")
     data_xii = _get_export_data(ws, "CLASS_XII")
     if not data_x and not data_xii:
         return 400, {"error": "No data found for any class"}, None
     meta = _get_meta(ws)
-    path = _tmp_xlsx()
-    export_combined_report(path, data_x, data_xii, shift_label=None, exam_year=meta.get("exam_year", ""),
-                           school_name=meta.get("school_name", ""))
-    return 200, _read_and_remove(path), "Result_Analysis_Combined.xlsx"
+    path = _tmp_xlsx() if fmt == "xlsx" else None
+    try:
+        pdf = export_combined_report(path, data_x, data_xii, shift_label=None, exam_year=meta.get("exam_year", ""),
+                               school_name=meta.get("school_name", ""), report_settings=ws.get("report_settings"),
+                               sheets=sheets)
+    except NothingToExport as e:
+        if path:
+            _read_and_remove(path)
+        return 400, {"error": str(e)}, None
+    return 200, _read_and_remove(path) if path else pdf, _export_name("Result_Analysis_Combined", sheets, fmt)
 
 
 def student_template(ws):
@@ -880,21 +1060,22 @@ def mapping_template(ws, class_level):
     if class_level not in CLASSES:
         return 400, {"error": "Invalid class level"}, None
     subjects = {}
-    sections = set()
-    for s in ws.get(class_level, []) or []:
-        sec = s.get("section", "A")
-        if sec:
-            sections.add(sec.upper())
+    # Sections and shifts come from the student master; students missing in it are analysed as Section A, Shift 1
+    master = {r: m for r, m in (ws.get("students") or {}).items() if m.get("class_level") == class_level}
+    results = ws.get(class_level, []) or []
+    placed = [master.get(s.get("roll_no"), {}) for s in results] if results else list(master.values())
+    classes = {(m.get("shift") or 1, str(m.get("section") or "A").strip().upper()) for m in placed} if master else set()
+    for s in results:
         for sub in s.get("subjects", []):
             code = str(sub.get("subject_code", "")).strip()
             if code and code not in subjects:
                 subjects[code] = get_subject_name(class_level, code) or code
-    if not sections:
-        sections = {"A", "B", "C", "D"}
+    if not classes:     # student master not imported yet
+        classes = {(shift, sec) for shift in (1, 2) for sec in "ABCD"}
     if not subjects:
         subjects = {"000": "No subjects found — upload result data first"}
     path = _tmp_xlsx()
-    ok, msg = generate_mapping_template(path, class_level, subjects, sorted(sections))
+    ok, msg = generate_mapping_template(path, class_level, subjects, sorted(classes))
     if not ok:
         return 500, {"error": msg}, None
     label = "Class_X" if class_level == "CLASS_X" else "Class_XII"
@@ -915,10 +1096,13 @@ _API_PATTERNS = [
     ("GET", re.compile(r"^/api/advanced-analysis/students/template$"), "student_template"),
     ("GET", re.compile(r"^/api/advanced-analysis/mapping/template/(CLASS_X|CLASS_XII)$"), "mapping_template"),
     ("POST", re.compile(r"^/api/upload/result$"), "upload_result"),
+    ("POST", re.compile(r"^/api/report-settings$"), "report_settings"),
     ("POST", re.compile(r"^/api/delete/results/([^/]+)$"), "delete_results"),
     ("POST", re.compile(r"^/api/advanced-analysis/students/upload$"), "students_upload"),
     ("POST", re.compile(r"^/api/advanced-analysis/students/delete$"), "students_delete"),
+    ("POST", re.compile(r"^/api/advanced-analysis/students/edit$"), "students_edit"),
     ("POST", re.compile(r"^/api/advanced-analysis/mapping/upload$"), "mapping_upload"),
+    ("POST", re.compile(r"^/api/advanced-analysis/mapping/edit$"), "mapping_edit"),
     ("POST", re.compile(r"^/api/advanced-analysis/mapping/delete$"), "mapping_delete"),
 ]
 
@@ -960,10 +1144,12 @@ def handle_api(method, path, ws, form=None):
         elif name == "summary":
             status, body = api_analysis_summary(ws, g[0])
         elif name in ("export_class", "export_combined", "student_template", "mapping_template"):
+            from core.report_settings import clean_sheet_groups
+            sheets, fmt = clean_sheet_groups(form.get("sheets")), "pdf" if form.get("format") == "pdf" else "xlsx"
             if name == "export_class":
-                status, payload, fname = export_class(ws, g[0])
+                status, payload, fname = export_class(ws, g[0], sheets, fmt)
             elif name == "export_combined":
-                status, payload, fname = export_combined(ws)
+                status, payload, fname = export_combined(ws, sheets, fmt)
             elif name == "student_template":
                 status, payload, fname = student_template(ws)
             else:
@@ -973,11 +1159,18 @@ def handle_api(method, path, ws, form=None):
             return {"status": 200, "file_b64": base64.b64encode(payload).decode("ascii"), "filename": fname}
         elif name == "upload_result":
             raw = _file_bytes(form)
-            status, body, new_ws = upload_result(ws, raw, form.get("class_level") or None, form.get("filename", ""))
+            status, body, new_ws = upload_result(ws, raw, form.get("class_level") or None, form.get("filename", ""),
+                                                 confirmed=str(form.get("confirmed") or "") == "1")
+        elif name == "report_settings":
+            status, body, new_ws = save_report_settings(ws, form)
         elif name == "delete_results":
             status, body, new_ws = delete_results(ws, g[0])
         elif name == "students_upload":
             status, body, new_ws = upload_students_master(ws, _file_bytes(form))
+        elif name == "students_edit":
+            status, body, new_ws = edit_students(ws, form.get("class_level"), _json_rows(form, "rows"))
+        elif name == "mapping_edit":
+            status, body, new_ws = edit_mapping(ws, form.get("class_level"), _json_rows(form, "rows"))
         elif name == "students_delete":
             status, body, new_ws = delete_students_master(ws)
         elif name == "mapping_upload":

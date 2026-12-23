@@ -212,7 +212,7 @@
                                                 <td>{{ s.name or '—' }}</td>
                                                 <td>{{ s.section or '—' }}</td>
                                                 <td>{{ s.gender or '—' }}</td>
-                                                <td><span class="badge bg-{% if 'COMP' in s.result_status %}warning text-dark{% else %}danger{% endif %}">{{ s.result_status }}</span></td>
+                                                <td><span class="badge bg-{% if s.result_status|upper == 'PASS' %}success{% elif 'COMP' in s.result_status %}warning text-dark{% else %}danger{% endif %}">{{ s.result_status }}</span></td>
                                                 <td>{{ s.marks if s.marks >= 0 else '—' }}</td>
                                                 <td><span class="badge bg-danger">{{ s.grade or '—' }}</span></td>
                                             </tr>

@@ -37,14 +37,14 @@ from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 import auth
-from core.subject_master import get_subject_name
+from core.subject_master import CBSE_2025_SUBJECTS, get_subject_name
 from database import SessionLocal, get_db, init_db, safe_execute
 from institutions import (
     CSV_HEADERS, export_kv_csv, import_kv_csv, kv_institution_dict, kv_public_dict, seed_regions,
 )
 from models import (
     AccountAuditLog, ContactMessage, KendriyaVidyalaya, MaintenanceAuditLog, MaintenanceSettings,
-    Region, UploadLog, User,
+    PasswordReset, Region, UploadLog, User,
 )
 
 # ---------------------------------------------------------------------------
@@ -68,6 +68,7 @@ _MAINT_CACHE_TTL = 10  # seconds
 _ROUTE_PAGE_KEY_MAP = {
     "/upload": "upload",
     "/export": "export",
+    "/setup": "advanced_analysis",
     "/contact": "contact_us",
     "/advanced-analysis": "advanced_analysis",
     "/analysis/CLASS_X": "class_x",
@@ -235,6 +236,11 @@ async def security_middleware(request: Request, call_next):
             request.state.user = None
         finally:
             db.close()
+
+    # A temporary password set by the Superadmin must be changed before anything else is opened
+    if (request.state.user and request.session.get("must_pw") and method == "GET"
+            and not path.startswith(("/api/", "/engine/", "/account", "/logout", "/superuser"))):
+        return RedirectResponse("/account", status_code=303)
 
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = CSP_WORKER if path.endswith(".worker.js") else CSP_PAGE
@@ -485,6 +491,21 @@ async def manage_page(request: Request):
     return _single_year_shell(request, _LOCAL_TITLES["/advanced-analysis"])
 
 
+@app.get("/setup", response_class=HTMLResponse)
+async def setup_page(request: Request):
+    """Guided setup: result, sections, teachers, reports. Works on the data in the browser (static/js/setup.js)."""
+    if _role(request) == auth.ROLE_RO:
+        return RedirectResponse("/ro?notice=student-level", status_code=303)
+    return templates.TemplateResponse(request, "setup.html", {"page_title": "Guided Setup",
+                                                              "subject_names": CBSE_2025_SUBJECTS})
+
+
+@app.get("/my-data", response_class=HTMLResponse)
+async def my_data_page(request: Request):
+    """What this browser stores for the user: backup, restore and removal (static/js/my-data.js)."""
+    return templates.TemplateResponse(request, "my_data.html", {"page_title": "My Data"})
+
+
 @app.get("/analysis/{class_level}", response_class=HTMLResponse)
 async def analysis_page(request: Request, class_level: str):
     if class_level not in ("CLASS_X", "CLASS_XII"):
@@ -610,8 +631,13 @@ async def login_post(request: Request, email: str = Form(""), password: str = Fo
         return templates.TemplateResponse(request, "login.html", ctx, status_code=403)
     auth.login_email_limiter.reset(email_n)
     user.last_login_at = datetime.utcnow() + timedelta(hours=5, minutes=30)
-    db.commit()
+    _close_requests(db, user.id)        # remembered the password after all
+    db.commit()                         # one commit: an open update would lock a SQLite database for the next login
     auth.login_session(request, user)
+    if db.query(PasswordReset).filter(PasswordReset.user_id == user.id, PasswordReset.kind == "TEMP",
+                                      PasswordReset.used_at.is_(None)).first():
+        request.session["must_pw"] = True
+        return RedirectResponse("/account", status_code=303)
     return RedirectResponse(ctx["next"] or _home_for(user.role), status_code=303)
 
 
@@ -696,7 +722,95 @@ async def register_post(request: Request, db: Session = Depends(get_db)):
 async def account_page(request: Request):
     if not _user(request):
         return _login_redirect(request, "")
-    return templates.TemplateResponse(request, "account.html", {"page_title": "My Account"})
+    return templates.TemplateResponse(request, "account.html", {
+        "page_title": "My Account", "errors": {}, "changed": request.query_params.get("changed") == "1",
+        "home": _home_for(_role(request)), "must_change": bool(request.session.get("must_pw"))})
+
+
+# ---------------------------------------------------------------------------
+# Password change and password help
+# ---------------------------------------------------------------------------
+
+def _ist_now():
+    return datetime.utcnow() + timedelta(hours=5, minutes=30)
+
+
+def _close_requests(db, user_id) -> int:
+    return db.query(PasswordReset).filter(PasswordReset.user_id == user_id, PasswordReset.kind == "REQUEST",
+                                          PasswordReset.used_at.is_(None)).update({"used_at": _ist_now()}, synchronize_session=False)
+
+
+def _set_password(db, user, password, action, actor):
+    """Store a new password, end every session and close all open password help."""
+    user.password_hash = auth.hash_password(password)
+    user.auth_version += 1
+    db.query(PasswordReset).filter(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None)).update(
+        {"used_at": _ist_now()}, synchronize_session=False)
+    db.add(AccountAuditLog(user_id=user.id, action=action, detail=user.email, actor=actor[:100]))
+
+
+def _new_password_errors(password, confirm) -> dict:
+    errors = {}
+    if auth.password_error(password):
+        errors["password"] = auth.password_error(password)
+    elif password != confirm:
+        errors["password_confirm"] = "Passwords do not match."
+    return errors
+
+
+@app.post("/account/password", response_class=HTMLResponse)
+async def account_password(request: Request, current_password: str = Form(""), password: str = Form(""),
+                           password_confirm: str = Form(""), db: Session = Depends(get_db)):
+    u = _user(request)
+    if not u:
+        return _login_redirect(request, "")
+    user = db.query(User).filter(User.id == u["id"]).first()
+    status, errors, key = 400, {}, f"uid:{user.id}"
+    must_change = bool(request.session.get("must_pw"))      # has just logged in with a temporary password: not asked for it again
+    if not must_change and auth.password_limiter.is_limited(key):
+        status, errors = 429, {"current_password": "Too many wrong attempts. Please wait 15 minutes and try again."}
+    elif not must_change and not auth.verify_password(current_password, user.password_hash):
+        auth.password_limiter.hit(key)
+        errors = {"current_password": "Current password is not correct."}
+    else:
+        errors = _new_password_errors(password, password_confirm)
+        if not errors and auth.verify_password(password, user.password_hash):
+            errors = {"password": "Choose a password that is different from the current one."}
+    if errors:
+        return templates.TemplateResponse(request, "account.html", {
+            "page_title": "My Account", "errors": errors, "changed": False, "must_change": must_change}, status_code=status)
+    _set_password(db, user, password, "PASSWORD_CHANGED", user.email)
+    db.commit()
+    auth.password_limiter.reset(key)
+    request.session.pop("must_pw", None)
+    auth.login_session(request, user)       # this browser stays logged in; other sessions end
+    return RedirectResponse("/account?changed=1", status_code=303)
+
+
+@app.get("/forgot-password", response_class=HTMLResponse)
+async def forgot_password_page(request: Request):
+    return templates.TemplateResponse(request, "forgot_password.html", {
+        "page_title": "Forgot Password", "sent": False, "error": None})
+
+
+@app.post("/forgot-password", response_class=HTMLResponse)
+async def forgot_password_post(request: Request, email: str = Form(""), db: Session = Depends(get_db)):
+    """Puts the account on the Superadmin's list. Nothing changes until the Superadmin gives a temporary password."""
+    ctx = {"page_title": "Forgot Password", "sent": True, "error": None}
+    email_n = auth.normalize_email(email)
+    if not auth.valid_email(email_n):
+        ctx.update(sent=False, error="Enter the e-mail address of your account.")
+        return templates.TemplateResponse(request, "forgot_password.html", ctx, status_code=400)
+    if not auth.reset_ip_limiter.hit(auth.client_ip(request)):
+        ctx.update(sent=False, error="Too many requests from this network. Please try again after an hour.")
+        return templates.TemplateResponse(request, "forgot_password.html", ctx, status_code=429)
+    # The answer is always the same, so it does not reveal which addresses have an account.
+    if auth.reset_email_limiter.hit(email_n):
+        user = db.query(User).filter(User.email == email_n, User.status == auth.STATUS_APPROVED).first()
+        if user and all(u.id != user.id for u, _ in _reset_requests(db)):
+            db.add(PasswordReset(user_id=user.id, kind="REQUEST"))
+            db.commit()
+    return templates.TemplateResponse(request, "forgot_password.html", ctx)
 
 
 @app.get("/features", response_class=HTMLResponse)
@@ -937,6 +1051,7 @@ async def superuser_dashboard(
         logs = all_logs[offset: offset + per_page]
 
     pending = db.query(func.count(User.id)).filter(User.status == auth.STATUS_PENDING).scalar() or 0
+    pending += len(_reset_requests(db))
     return templates.TemplateResponse(request, "superuser.html", {
         "logs": logs,
         "page": page,
@@ -979,6 +1094,35 @@ def _audit(db, user_id, action, detail=""):
     db.add(AccountAuditLog(user_id=user_id, action=action, detail=detail[:2000], actor="Super Admin"))
 
 
+def _reset_requests(db):
+    """Approved accounts waiting for password help, oldest first: [(user, asked at)]."""
+    rows = db.query(PasswordReset).filter(PasswordReset.kind == "REQUEST", PasswordReset.used_at.is_(None)) \
+        .order_by(PasswordReset.created_at).limit(200).all()
+    users = {u.id: u for u in db.query(User).filter(User.id.in_([r.user_id for r in rows]),
+                                                    User.status == auth.STATUS_APPROVED)} if rows else {}
+    first = {}
+    for r in rows:
+        if r.user_id in users:
+            first.setdefault(r.user_id, (users[r.user_id], r.created_at))
+    return list(first.values())
+
+
+@app.post("/superuser/accounts/{user_id}/temporary-password")
+async def superuser_temporary_password(request: Request, user_id: int, db: Session = Depends(get_db)):
+    """New temporary password for the Superadmin to pass on. Shown once; the user must replace it at the next login."""
+    if not _is_superuser(request):
+        return _api_forbidden("Superadmin login required.")
+    user = db.query(User).filter(User.id == user_id, User.status == auth.STATUS_APPROVED).first()
+    if not user:
+        return JSONResponse({"error": "Approved account not found."}, status_code=404)
+    password = auth.temporary_password()
+    _set_password(db, user, password, "TEMPORARY_PASSWORD", "Super Admin")
+    db.add(PasswordReset(user_id=user.id, kind="TEMP"))
+    db.commit()
+    auth.login_email_limiter.reset(user.email)      # failed attempts with the forgotten password no longer count
+    return JSONResponse({"password": password})
+
+
 @app.get("/superuser/accounts", response_class=HTMLResponse)
 async def superuser_accounts(request: Request, status: str = "PENDING", role: str = "", q: str = "",
                              msg: str = "", err: str = "", db: Session = Depends(get_db)):
@@ -999,7 +1143,7 @@ async def superuser_accounts(request: Request, status: str = "PENDING", role: st
     audit = db.query(AccountAuditLog).order_by(desc(AccountAuditLog.timestamp)).limit(30).all()
     return templates.TemplateResponse(request, "superuser_accounts.html", {
         "users": users, "status": status, "role": role, "q": q, "counts": counts, "regions": regions,
-        "audit": audit, "msg": msg, "err": err, "su_active": "accounts",
+        "audit": audit, "msg": msg, "err": err, "su_active": "accounts", "reset_requests": _reset_requests(db),
     })
 
 
@@ -1060,14 +1204,9 @@ async def superuser_account_action(request: Request, user_id: int, db: Session =
     elif action == "reactivate":
         user.status = auth.STATUS_APPROVED
         _audit(db, user.id, "REACTIVATED", user.email)
-    elif action == "reset_password":
-        new_pw = form.get("new_password") or ""
-        if len(new_pw) < 8 or not re.search(r"[A-Za-z]", new_pw) or not re.search(r"\d", new_pw):
-            return _accounts_redirect(err="Temporary password must be 8+ characters with letters and numbers.",
-                                      status=back)
-        user.password_hash = auth.hash_password(new_pw)
-        user.auth_version += 1
-        _audit(db, user.id, "PASSWORD_RESET", user.email)
+    elif action == "ignore_request":
+        _close_requests(db, user.id)
+        _audit(db, user.id, "PASSWORD_REQUEST_IGNORED", user.email)
     elif action == "update_mapping":
         if user.role == auth.ROLE_KV:
             kv = db.query(KendriyaVidyalaya).filter(KendriyaVidyalaya.id == int(form.get("kv_id") or 0)).first()
@@ -1084,6 +1223,7 @@ async def superuser_account_action(request: Request, user_id: int, db: Session =
         user.auth_version += 1  # re-login picks up the new institution
     elif action == "delete":
         _audit(db, user.id, "DELETED", user.email)
+        db.query(PasswordReset).filter(PasswordReset.user_id == user.id).delete(synchronize_session=False)
         db.delete(user)
     else:
         return _accounts_redirect(err="Unknown action.", status=back)

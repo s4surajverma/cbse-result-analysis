@@ -2,8 +2,13 @@ import pandas as pd
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, numbers
 from openpyxl.utils import get_column_letter, column_index_from_string, range_boundaries
 
+from core.excel_print import finish_workbook
+from core.report_settings import keep_sheets
+from core.school_pdf import pdf_bytes
 from core.subject_master import get_subject_name, detect_class_level
+import contextlib
 import datetime
+import io
 import os
 
 
@@ -230,7 +235,13 @@ def _create_formatted_student_df(students, main_class):
             row['[Main 5 Subjects] Total Marks'] = total
             row['[Main 5 Subjects] Percentage'] = pct / 100.0 if pct > 1.0 else pct
             row['[Main 5 Subjects] Rank'] = student.get('rank', '')
-            
+
+        # Absent and UFM candidates have no result: leave total, percentage and rank blank
+        if str(student.get('result_status', '')).upper() in ('ABSENT', 'ABST', 'AB', 'UFM'):
+            for k in row:
+                if k.startswith('['):
+                    row[k] = ""
+
         rows.append(row)
         
     # Define Column Order
@@ -527,14 +538,14 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
     """
     Creates a professional formatted summary sheet.
     rows_data: List of dicts with keys: label, registered, absent, appeared, passed, comp, fail,
-               pass_percentage, average_pi, avg_pct, buckets, grades
+               pass_percentage, pass_incl_comp_percentage, average_pi, avg_pct, buckets, grades
     class_label: e.g. "Class X" or "Combined"
     """
     ws = workbook.create_sheet(sheet_name)
     
     grade_order = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E"]  # Standard for all formats (KVS clarification F.No. 11311/2024-25)
     num_grades = len(grade_order)
-    total_cols = 16 + num_grades  # A-P is 16 columns
+    total_cols = 17 + num_grades  # A-Q is 17 columns
     LAST_COL = get_column_letter(total_cols)
 
     # ── Row 1: Title ──
@@ -551,10 +562,11 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
         ('A4:A5', 'Class/Stream' if 'Stream' in sheet_name else 'B/G'),
         ('B4:G4', 'No. of students'),
         ('H4:H5', 'Pass %'),
-        ('I4:I5', 'P.I.'),
-        ('J4:J5', 'Avg. %'),
-        ('K4:P4', 'Number of students securing\nMarks % between'),
-        (f'Q4:{LAST_COL}4', 'Number of Grades'),
+        ('I4:I5', 'Pass %\nincl. Comp'),
+        ('J4:J5', 'P.I.'),
+        ('K4:K5', 'Avg. %'),
+        ('L4:Q4', 'Number of students securing\nMarks % between'),
+        (f'R4:{LAST_COL}4', 'Number of Grades'),
     ]
 
     from openpyxl.utils.cell import range_boundaries
@@ -569,11 +581,11 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
     # Row 5 sub-headers
     sub_headers = {
         'B5': 'Regd', 'C5': 'Abst', 'D5': 'App', 'E5': 'Pass', 'F5': 'Comp', 'G5': 'E.R.',
-        'K5': '90% &\nabove', 'L5': '75 to\n89.9%', 'M5': '60 to\n74.9%',
-        'N5': '45 to\n59.9%', 'O5': '33 to\n44.9%', 'P5': '< 33%'
+        'L5': '90% &\nabove', 'M5': '75 to\n89.9%', 'N5': '60 to\n74.9%',
+        'O5': '45 to\n59.9%', 'P5': '33 to\n44.9%', 'Q5': '< 33%'
     }
     for i, g in enumerate(grade_order):
-        col_letter = get_column_letter(17 + i)
+        col_letter = get_column_letter(18 + i)
         sub_headers[f'{col_letter}5'] = g
 
     for cell_ref, text in sub_headers.items():
@@ -650,33 +662,26 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
         cell_h.font = row_font; cell_h.alignment = CENTER; cell_h.border = THIN_BORDER
         if row_fill != NO_FILL: cell_h.fill = row_fill
 
-        # P.I. (column I)
-        cell_i = ws[f"I{current_row}"]
-        try: cell_i.value = float(item.get('average_pi', 0))
-        except: cell_i.value = 0.0
-        _apply_number_format(cell_i, cell_i.value)
-        cell_i.font = row_font; cell_i.alignment = CENTER; cell_i.border = THIN_BORDER
-        if row_fill != NO_FILL: cell_i.fill = row_fill
+        # Pass % incl. Comp (I), P.I. (J), Avg. % of appeared students (K)
+        for col_letter, key, is_pct in (('I', 'pass_incl_comp_percentage', True), ('J', 'average_pi', False),
+                                        ('K', 'avg_pct', True)):
+            cell = ws[f"{col_letter}{current_row}"]
+            cell.value = float(item.get(key, 0) or 0)
+            _apply_number_format(cell, cell.value, is_percentage=is_pct)
+            cell.font = row_font; cell.alignment = CENTER; cell.border = THIN_BORDER
+            if row_fill != NO_FILL: cell.fill = row_fill
 
-        # Avg. % (column J) — average percentage of appeared students
-        cell_j = ws[f"J{current_row}"]
-        try: cell_j.value = float(item.get('avg_pct', 0))
-        except: cell_j.value = 0.0
-        _apply_number_format(cell_j, cell_j.value, is_percentage=True)
-        cell_j.font = row_font; cell_j.alignment = CENTER; cell_j.border = THIN_BORDER
-        if row_fill != NO_FILL: cell_j.fill = row_fill
-
-        # Marks Buckets (K-P, columns 11-16)
+        # Marks Buckets (L-Q, columns 12-17)
         bucket_map = ['90-100', '75-89.9', '60-74.9', '45-59.9', '33-44.9', '< 33']
         for j, bk in enumerate(bucket_map):
-            cell = ws.cell(row=current_row, column=11 + j)
+            cell = ws.cell(row=current_row, column=12 + j)
             cell.value = buckets.get(bk, 0)
             cell.font = row_font; cell.alignment = CENTER; cell.border = THIN_BORDER
             if row_fill != NO_FILL: cell.fill = row_fill
 
-        # Grades (Q-...)
+        # Grades (R-...)
         for j, g in enumerate(grade_order):
-            cell = ws.cell(row=current_row, column=17 + j)
+            cell = ws.cell(row=current_row, column=18 + j)
             cell.value = grades.get(g, 0)
             cell.font = row_font; cell.alignment = CENTER; cell.border = THIN_BORDER
             if row_fill != NO_FILL: cell.fill = row_fill
@@ -685,11 +690,11 @@ def _create_formatted_summary_sheet(workbook, sheet_name, title, rows_data, clas
 
     # ── Column Widths ──
     ws.column_dimensions['A'].width = 22
-    for col_idx in range(2, 11):   # B–J (Regd, Abst, App, Pass, Comp, ER, Pass%, PI, Avg%)
+    for col_idx in range(2, 12):   # B–K (Regd, Abst, App, Pass, Comp, ER, Pass%, Pass% incl. Comp, PI, Avg%)
         ws.column_dimensions[get_column_letter(col_idx)].width = 10
-    for col_idx in range(11, 17):  # K–P Marks bucket cols
+    for col_idx in range(12, 18):  # L–Q Marks bucket cols
         ws.column_dimensions[get_column_letter(col_idx)].width = 10
-    for col_idx in range(17, total_cols + 1):  # Grade cols
+    for col_idx in range(18, total_cols + 1):  # Grade cols
         ws.column_dimensions[get_column_letter(col_idx)].width = 6
 
     # Freeze panes set to A6 above
@@ -1139,13 +1144,23 @@ def export_combined_report(output_path, data_x=None, data_xii=None, shift_label=
 
 
 
+@contextlib.contextmanager
+def _workbook_writer(path):
+    """Writes the workbook to a file, or, without a path, only builds it in memory to print it as PDF."""
+    if path:
+        with pd.ExcelWriter(path, engine='openpyxl') as writer:
+            yield writer
+    else:
+        yield pd.ExcelWriter(io.BytesIO(), engine='openpyxl')
+
+
 def export_to_excel(students, kv_summary, subject_summary, output_path, 
                     main_class=None,
                     stream_data=None, ro_data=None, toppers_data_main5=None, toppers_data_best5=None, sub_toppers_data=None,
                     students_90_main=None, students_90_best5=None, students_a1=None, students_a1_main=None, students_a1_best5=None,
                     category_data=None, failure_analysis_data=None, shift_label=None,
                     teacher_data=None, section_data=None, shift_data=None, subject_shift_agg=None,
-                    exam_year="", school_name="", kv_summary_rows=None, format_version="2025"):
+                    exam_year="", school_name="", kv_summary_rows=None, format_version="2025", report_settings=None, sheets=None):
 
     
     # Bundle into data dict
@@ -1169,7 +1184,8 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
     
     shift_suffix = f" ({shift_label})" if shift_label and shift_label != "Select" else ""
 
-    with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
+    # output_path None: returns the same report as PDF
+    with _workbook_writer(output_path) as writer:
         workbook = writer.book
         
         # 1. School Summary (Single Class)
@@ -1212,6 +1228,10 @@ def export_to_excel(students, kv_summary, subject_summary, output_path,
         
         # 2. Detailed Sheets (No suffix for single export)
         _write_class_analysis_results(writer, data, class_name, "", "", shift_label, exam_year=exam_year)
+        keep_sheets(workbook, sheets)
+        if not output_path:
+            return pdf_bytes(workbook, sch_name_display, exam_year, report_settings, f"Result analysis {class_name}")
+        finish_workbook(workbook, sch_name_display, exam_year, report_settings)
     
 
 
@@ -2037,6 +2057,8 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
         for drop_col in ['status_category', 'failed_subject_list']:
             if drop_col in df_diag.columns:
                 df_diag = df_diag.drop(columns=[drop_col])
+        df_diag = df_diag.rename(columns={"roll_no": "Roll No", "name": "Name", "section": "Section", "stream": "Stream",
+                                          "gender": "Gender", "result_status": "Result", "failed_subjects": "Failed Subjects"})
         if not df_diag.empty:
             sheet_name = f"Failure_Analysis{sheet_suffix}"
             df_diag.to_excel(writer, sheet_name=sheet_name, index=False)
@@ -2080,16 +2102,15 @@ def _write_class_analysis_results(writer, data, class_display_label, title_suffi
             _auto_fit_columns(ws_diag)
 
 
-def export_combined_report(output_path, data_x, data_xii, shift_label=None, exam_year="", school_name=""):
+def export_combined_report(output_path, data_x, data_xii, shift_label=None, exam_year="", school_name="", report_settings=None, sheets=None):
 
 
     
-    with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
+    with _workbook_writer(output_path) as writer:
         workbook = writer.book
         
         # 1. Combined School Summary
         summary_rows = []
-        school_name = ""
         
         # Helper to extract all modes from the data block
         def add_summary_rows(data_block, prefix):
@@ -2152,4 +2173,8 @@ def export_combined_report(output_path, data_x, data_xii, shift_label=None, exam
                  
             _write_class_analysis_results(writer, data_xii, "Class XII", " (Class XII)", "_XII", shift_label,
                                           index_name="Index_Class_XII", subject_suffix="_XII", exam_year=exam_year)
+        keep_sheets(workbook, sheets)
+        if not output_path:     # the same report as PDF
+            return pdf_bytes(workbook, school_name, exam_year, report_settings, "Result analysis Class X and XII")
+        finish_workbook(workbook, school_name, exam_year, report_settings)
 

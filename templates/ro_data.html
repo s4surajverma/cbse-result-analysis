@@ -16,7 +16,7 @@
     </div>
 </header>
 
-<div id="roAlert"></div>
+<div id="roAlert" style="scroll-margin-top:90px"></div>
 
 <div class="row g-3 mb-3">
     <div class="col-lg-7 fade-in-up">
@@ -45,14 +45,14 @@
             <div class="kv-row"><span class="k">Persistent storage</span><span class="v" id="stPersist">—</span></div>
             <p class="small text-muted mt-2 mb-2">Stored data stays in this browser on this device; it does not synchronise to other devices or other RO users.</p>
             <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-outline-custom btn-sm" id="roBackup"><i class="bi bi-download me-1"></i>Download backup</button>
+                <button class="btn btn-outline-custom btn-sm" id="roBackup"><i class="bi bi-download me-1"></i>Download full backup</button>
                 <label class="btn btn-outline-custom btn-sm mb-0"><i class="bi bi-upload me-1"></i>Restore backup<input type="file" id="roRestore" accept=".json,application/json" hidden></label>
             </div>
         </section>
     </div>
 </div>
 
-<section class="glass-card-static mb-3 fade-in-up" id="roQueueCard" hidden>
+<section class="glass-card-static mb-3 fade-in-up" id="roQueueCard" style="scroll-margin-top:90px" hidden>
     <div class="card-head flex-wrap gap-2">
         <h2><i class="bi bi-list-check"></i>Review and save</h2>
         <div class="d-flex flex-wrap gap-2">
@@ -61,7 +61,11 @@
             <button class="btn btn-primary-custom btn-sm" id="qSave" disabled><i class="bi bi-save me-1"></i>Save ready</button>
         </div>
     </div>
-    <div class="small text-muted mb-2" id="qProgress"></div>
+    <div class="alert-custom d-block mb-3" id="qNote" role="status">
+        <div class="fw-bold" id="qHead"></div>
+        <div class="progress my-2" id="qBar" style="height:8px" hidden><div class="progress-bar"></div></div>
+        <div class="small" id="qProgress"></div>
+    </div>
     <div class="file-queue" id="roQueue"></div>
 </section>
 

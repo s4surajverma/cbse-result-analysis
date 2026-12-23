@@ -14,6 +14,7 @@
         try { t = localStorage.getItem('kvs-theme') === 'dark' ? 'dark' : 'light'; c = localStorage.getItem('kvs-sidebar') === 'collapsed'; } catch (e) {}
         h.setAttribute('data-theme', t); h.setAttribute('data-bs-theme', t);
         if (c) h.classList.add('sidebar-collapsed');
+        try { if (localStorage.getItem('kvs-tables') === 'compact') h.classList.add('tables-compact'); } catch (e) {}
     })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -81,6 +82,7 @@
 
     <nav class="sidebar-nav">
         {% if role != 'RO' %}
+        {{ link('/setup', 'bi-signpost-2', 'Guided Setup') }}
         {{ link('/upload', 'bi-cloud-arrow-up', 'Upload') }}
         {{ link('/', 'bi-speedometer2', 'Dashboard') }}
 
@@ -90,7 +92,7 @@
 
         <div class="nav-section-label">Tools</div>
         {{ link('/advanced-analysis', 'bi-database-gear', 'Advanced Analysis') }}
-        {{ link('/export', 'bi-file-earmark-excel', 'Export') }}
+        {{ link('/export', 'bi-file-earmark-arrow-down', 'Export') }}
         {% endif %}
 
         {% if role == 'KV' %}
@@ -110,6 +112,12 @@
         {{ link('/features#ro', 'bi-diagram-3', 'Regional Analysis', locked=True) }}
         {{ link('/features#ro', 'bi-file-earmark-spreadsheet', 'Result Reports', locked=True) }}
         {% endif %}
+
+        <div class="nav-section-label">This Device</div>
+        {{ link('/my-data', 'bi-device-hdd', 'My Data & Backup') }}
+        <button class="side-link" type="button" data-remove-my-data data-when-stored hidden title="Remove my data from this device">
+            <i class="bi bi-trash3"></i><span class="label">Remove My Data</span>
+        </button>
 
         <div class="nav-section-label">Support</div>
         {{ link('/about', 'bi-info-circle', 'About') }}
@@ -148,6 +156,8 @@
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><span class="dropdown-item-text small text-muted">{% if role == 'KV' and cu.kv %}{{ cu.kv.name }}{% elif cu.region %}Regional Office {{ cu.region.name }}{% endif %}</span></li>
                     <li><a class="dropdown-item" href="/account"><i class="bi bi-person-badge me-2"></i>My Account</a></li>
+                    <li><a class="dropdown-item" href="/my-data"><i class="bi bi-device-hdd me-2"></i>My Data &amp; Backup</a></li>
+                    <li><button class="dropdown-item" type="button" data-remove-my-data data-when-stored hidden><i class="bi bi-trash3 me-2"></i>Remove my data from this device</button></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><form method="post" action="/logout" class="m-0"><button class="dropdown-item" type="submit"><i class="bi bi-box-arrow-right me-2"></i>Logout</button></form></li>
                 </ul>
@@ -223,6 +233,10 @@
 <script src="/static/js/local-store.js?v={{ static_version }}"></script>
 <script src="/static/js/local-engine.js?v={{ static_version }}"></script>
 <script src="/static/js/local-app.js?v={{ static_version }}"></script>
+<script src="/static/js/my-data.js?v={{ static_version }}"></script>
+<script src="/static/js/setup-progress.js?v={{ static_version }}"></script>
+<script src="/static/js/page-export.js?v={{ static_version }}"></script>
+<script src="/static/js/tables.js?v={{ static_version }}"></script>
 {% block extra_scripts %}{% endblock %}
 </body>
 </html>

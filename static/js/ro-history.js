@@ -32,7 +32,7 @@
     function validate() {
         var n = selected().length, ok = n >= 2 && n <= 5, hint = $('rhHint');
         $('rhGo').disabled = !ok;
-        $('rhExport').disabled = !ok;
+        document.querySelectorAll('[data-rh-export]').forEach(function (b) { b.disabled = !ok; });
         hint.className = 'small mt-2 ' + (ok ? 'text-muted' : 'text-warning');
         hint.textContent = n < 2 ? 'Select at least two academic years that have data for this class.' :
             n > 5 ? 'Select at most five academic years.' : n + ' academic years selected. Each year is analysed independently.';
@@ -61,26 +61,28 @@
         });
     }
 
-    function exportReport() {
-        var btn = $('rhExport'), hint = $('rhHint');
-        btn.disabled = true;
+    function exportReport(btn) {
+        var hint = $('rhHint'), fmt = btn.getAttribute('data-rh-export');
         hint.className = 'small mt-2 text-muted';
-        hint.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Preparing the Excel report on this device…';
-        S.getSetting((cfg.scope || 'ro') + '|letterhead', null).then(function (lh) {
-            return E.call('ro_history_export', Object.assign(payload(), { letterhead: lh || {} }));
+        hint.textContent = 'Preparing the ' + (fmt === 'pdf' ? 'PDF' : 'Excel') + ' report on this device…';
+        window.KVSRegion.saveFile(btn, document.querySelectorAll('[data-rh-export]'), function () {
+            return S.getSetting((cfg.scope || 'ro') + '|letterhead', null).then(function (lh) {
+                return E.call('ro_history_export', Object.assign(payload(), { letterhead: lh || {}, format: fmt }));
+            });
         }).then(function (res) {
-            L.saveB64(res.file_b64, res.filename);
+            validate();
             hint.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Downloaded ' + esc(res.filename) + '.</span>';
         }).catch(function (e) {
+            validate();
             hint.className = 'small mt-2 text-danger';
             hint.textContent = e.message;
-        }).then(function () { btn.disabled = false; validate(); });
+        });
     }
 
     $('rhYears').addEventListener('change', validate);
     document.querySelectorAll('input[name="rhClass"]').forEach(function (r) { r.addEventListener('change', function () { $('rhResult').innerHTML = ''; drawYears(); }); });
     $('rhGo').addEventListener('click', run);
-    $('rhExport').addEventListener('click', exportReport);
+    document.querySelectorAll('[data-rh-export]').forEach(function (b) { b.addEventListener('click', function () { exportReport(b); }); });
     $('rhGroup').addEventListener('change', function () { if ($('rhResult').innerHTML) run(); });
 
     window.KVSRegion.load().then(function (d) {

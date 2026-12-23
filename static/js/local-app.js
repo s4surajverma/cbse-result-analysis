@@ -241,9 +241,9 @@
         ['GET', /^\/api\/export\/(CLASS_X|CLASS_XII)$/],
         ['GET', /^\/api\/export_combined$/],
         ['GET', /^\/api\/advanced-analysis\/(students\/template|mapping\/template\/(CLASS_X|CLASS_XII))$/],
-        ['POST', /^\/api\/upload\/result$/],
+        ['POST', /^\/api\/(upload\/result|report-settings)$/],
         ['POST', /^\/api\/delete\/results\/[^/]+$/],
-        ['POST', /^\/api\/advanced-analysis\/(students|mapping)\/(upload|delete)$/]
+        ['POST', /^\/api\/advanced-analysis\/(students|mapping)\/(upload|edit|delete)$/]
     ];
 
     function matchLocal(method, url) {
@@ -294,7 +294,8 @@
         }).catch(function (err) { return jsonResponse({ error: err.message || 'Could not update local storage.' }, 507); });
     }
 
-    function localApi(method, path, body) {
+    /* query: values from the address of a download, e.g. ?sheets=teachers; they reach the engine as form fields */
+    function localApi(method, path, body, query) {
         if (cfg.role === 'RO') return Promise.resolve(jsonResponse({ error: 'Not available to Regional Office accounts.' }, 403));
         if (method === 'POST' && /^\/api\/(delete\/results\/[^/]+|advanced-analysis\/(students|mapping)\/delete)$/.test(path)) {
             return localDelete(path);
@@ -302,13 +303,13 @@
         var wsP = window.KVSStore.getWorkspace(scope);
         return Promise.all([wsP, formToArgs(body)]).then(function (r) {
             var ws = r[0], fa = r[1];
+            if (query) query.forEach(function (v, k) { fa.form[k] = v; });
             if (ws.corrupt && method === 'GET') return jsonResponse({ error: 'Locally stored data is damaged: ' + ws.corrupt }, 500);
             var data = ws.corrupt ? {} : ws.data;
             return window.KVSEngine.call('api', { method: method, path: path, workspace: data, form: fa.form }, fa.files)
                 .then(function (res) {
                     if (res.file_b64) {
-                        var blob = new Blob([b64ToBytes(res.file_b64)], {
-                            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                        var blob = new Blob([b64ToBytes(res.file_b64)], { type: fileType(res.filename) });
                         return new Response(blob, { status: 200, headers: {
                             'Content-Type': blob.type, 'Content-Disposition': 'attachment; filename="' + res.filename + '"' } });
                     }
@@ -343,11 +344,30 @@
             var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
             var url = new URL(typeof input === 'string' ? input : (input && input.url) || String(input), location.href);
             if (matchLocal(method, url)) {
-                return localApi(method, url.pathname, init && init.body);
+                return localApi(method, url.pathname, init && init.body, url.searchParams);
             }
         } catch (e) { /* fall through */ }
         return origFetch(input, init);
     };
+
+    function fileType(name) {
+        return /\.zip$/i.test(name) ? 'application/zip' : /\.pdf$/i.test(name) ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+
+    /* While a file is being made: its button shows a spinner instead of the icon, the buttons beside it wait. */
+    function whileBusy(btn, buttons, work) {
+        var icon = btn.querySelector('i'), wait = document.createElement('span');
+        wait.className = 'spinner-border spinner-border-sm me-1';
+        wait.setAttribute('role', 'status');
+        wait.setAttribute('aria-label', 'Preparing');
+        if (icon) icon.replaceWith(wait); else btn.prepend(wait);
+        buttons.forEach(function (b) { b.disabled = true; });
+        function done() {
+            if (icon) wait.replaceWith(icon); else wait.remove();
+            buttons.forEach(function (b) { b.disabled = false; });
+        }
+        return work().then(function (res) { done(); return res; }, function (e) { done(); throw e; });
+    }
 
     function download(url) {
         return window.fetch(url).then(function (resp) {
@@ -362,14 +382,13 @@
         });
     }
 
-    /* Save a file produced by the on-device engine (base64) — Excel workbooks or a .zip of them. */
+    /* Save a file produced by the on-device engine (base64): Excel, PDF or a .zip of them. */
     function saveB64(b64, filename) {
-        var type = /\.zip$/i.test(filename) ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-        saveBlob(new Blob([b64ToBytes(b64)], { type: type }), filename);
+        saveBlob(new Blob([b64ToBytes(b64)], { type: fileType(filename) }), filename);
     }
 
     window.KVSLocal = {
-        scope: scope, esc: esc, saveBlob: saveBlob, saveB64: saveB64, download: download, updateChrome: updateChrome,
+        scope: scope, esc: esc, saveBlob: saveBlob, saveB64: saveB64, whileBusy: whileBusy, download: download, updateChrome: updateChrome,
         inject: inject, runScripts: runScripts, withDomReadyShim: withDomReadyShim
     };
 

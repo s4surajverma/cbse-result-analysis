@@ -8,12 +8,29 @@
             <h2 class="mb-0 fw-bold d-flex align-items-center"><i class="bi bi-people-fill text-primary me-2"></i>Account Approvals</h2>
             <p class="text-secondary small mt-1 mb-0">Verify and manage Kendriya Vidyalaya and Regional Office registrations.</p>
         </div>
-        {% set pending_accounts = counts.get('PENDING', 0) %}
+        {% set pending_accounts = counts.get('PENDING', 0) + reset_requests|length %}
         {% include "_superuser_nav.html" %}
     </div>
 
     {% if msg %}<div class="alert alert-success py-2">{{ msg }}</div>{% endif %}
     {% if err %}<div class="alert alert-danger py-2">{{ err }}</div>{% endif %}
+
+    {% if reset_requests %}
+    <div class="card shadow-sm border-0 rounded-4 mb-4" id="resetRequests">
+        <div class="card-header bg-transparent fw-semibold"><i class="bi bi-key text-warning me-2"></i>Password help requested <span class="badge bg-warning text-dark ms-1">{{ reset_requests|length }}</span></div>
+        <ul class="list-group list-group-flush small">
+            {% for u, asked in reset_requests %}
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>{{ u.name }}</strong> · {{ u.kv.name if u.kv else ('RO ' ~ u.region.name if u.region else u.role) }}<br><span class="text-muted">{{ u.email }} · {{ u.mobile }} · asked {{ asked.strftime('%d %b %Y %H:%M') if asked else '' }}</span></span>
+                <span class="text-nowrap">
+                    <button class="btn btn-sm btn-primary" type="button" data-new-password="{{ u.id }}" data-name="{{ u.name }}" data-mobile="{{ u.mobile }}"><i class="bi bi-key me-1"></i>New password</button>
+                    <form class="d-inline" method="post" action="/superuser/accounts/{{ u.id }}/action"><input type="hidden" name="action" value="ignore_request"><input type="hidden" name="back_status" value="{{ status }}"><button class="btn btn-sm btn-link text-secondary" type="submit">Ignore</button></form>
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
 
     <form class="d-flex flex-wrap gap-2 align-items-center mb-3" method="get" action="/superuser/accounts">
         <div class="btn-group btn-group-sm" role="group" aria-label="Status filter">
@@ -73,7 +90,7 @@
                         {% endif %}
                         {% if u.status == 'APPROVED' %}
                         <button class="btn btn-sm btn-outline-primary" data-acct='{{ payload|tojson }}' data-action="update_mapping">Mapping</button>
-                        <button class="btn btn-sm btn-outline-secondary" data-acct='{{ payload|tojson }}' data-action="reset_password">Reset password</button>
+                        <button class="btn btn-sm btn-outline-secondary" type="button" data-new-password="{{ u.id }}" data-name="{{ u.name }}" data-mobile="{{ u.mobile }}">New password</button>
                         <button class="btn btn-sm btn-outline-danger" data-acct='{{ payload|tojson }}' data-action="suspend">Suspend</button>
                         {% endif %}
                         {% if u.status == 'SUSPENDED' %}
@@ -118,6 +135,32 @@
         </form>
     </div>
 </div>
+
+<div class="modal fade" id="pwModal" tabindex="-1" aria-labelledby="pwTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="pwTitle">New password</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <div id="pwAsk">
+                    <p class="mb-2">Call <strong class="pw-mobile"></strong> first, to be sure the request is genuine.</p>
+                    <p class="small text-secondary mb-0">The present password stops working at once.</p>
+                </div>
+                <div id="pwDone" hidden>
+                    <p class="mb-2">Tell this temporary password to the user (<span class="pw-mobile"></span>):</p>
+                    <div class="input-group mb-2">
+                        <input class="form-control form-control-lg fw-bold text-center" id="pwValue" readonly aria-label="Temporary password">
+                        <button class="btn btn-primary" type="button" id="pwCopy">Copy</button>
+                    </div>
+                    <p class="small text-secondary mb-0">After logging in with it, the user chooses their own password. It is not shown again.</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="pwClose" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="pwCreate">Create password</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
@@ -151,7 +194,7 @@
             var submit = document.getElementById('acctSubmit');
             submit.className = 'btn ' + (action === 'delete' || action === 'suspend' ? 'btn-danger' : 'btn-primary');
             title.textContent = { approve: 'Approve account', reject: 'Reject registration', suspend: 'Suspend account',
-                reactivate: 'Reactivate account', reset_password: 'Reset password', update_mapping: 'Institution mapping',
+                reactivate: 'Reactivate account', update_mapping: 'Institution mapping',
                 delete: 'Delete account' }[action] + ' — ' + u.name;
             var h = '';
             if (action === 'approve' && u.role === 'KV') {
@@ -167,8 +210,6 @@
                 h = '<p class="small mb-0">The user will be logged out immediately and cannot log in until reactivated. Data on their device is not affected.</p>';
             } else if (action === 'reactivate') {
                 h = '<p class="small mb-0">Restore access for this account.</p>';
-            } else if (action === 'reset_password') {
-                h = '<label class="form-label small">Temporary password (share it with the user securely)</label><input class="form-control" name="new_password" minlength="8" required autocomplete="new-password">';
             } else if (action === 'update_mapping') {
                 h = u.role === 'KV' ? '<div class="small mb-2">Change the KV linked to this account.</div>' + regionSelect(u.region_id).replace('name="region_id"', 'id="mapRegion"') + '<div class="mt-2" id="kvSel"></div>'
                     : '<div class="small mb-2">Change the Regional Office of this account.</div>' + regionSelect(u.region_id);
@@ -183,6 +224,39 @@
             body.innerHTML = h;
             modal.show();
         });
+    });
+
+    /* Temporary password: created on request, shown once, told to the user */
+    var pw = new bootstrap.Modal(document.getElementById('pwModal')), pwBtn;
+    function pwEl(id) { return document.getElementById(id); }
+    document.querySelectorAll('[data-new-password]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            pwBtn = btn;
+            pwEl('pwTitle').textContent = 'New password — ' + btn.dataset.name;
+            document.querySelectorAll('.pw-mobile').forEach(function (e) { e.textContent = btn.dataset.mobile; });
+            pw.show();
+        });
+    });
+    pwEl('pwCreate').addEventListener('click', function () {
+        var create = this;
+        create.disabled = true;
+        fetch('/superuser/accounts/' + pwBtn.dataset.newPassword + '/temporary-password', { method: 'POST' })
+            .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); })
+            .then(function (j) {
+                pwEl('pwValue').value = j.password;
+                pwEl('pwAsk').hidden = create.hidden = true;
+                pwEl('pwDone').hidden = false;
+                pwEl('pwClose').textContent = 'Done';
+                pwEl('pwModal').addEventListener('hidden.bs.modal', function () {      // refresh the lists
+                    location.replace('/superuser/accounts?status={{ status|urlencode }}');
+                });
+            }).catch(function (e) { create.disabled = false; alert(e.message || 'Could not create the password.'); });
+    });
+    pwEl('pwCopy').addEventListener('click', function () {
+        var b = this, out = pwEl('pwValue');
+        out.select();
+        (navigator.clipboard ? navigator.clipboard.writeText(out.value) : Promise.reject()).catch(function () { document.execCommand('copy'); })
+            .then(function () { b.textContent = 'Copied'; });
     });
 })();
 </script>

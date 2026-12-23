@@ -5,6 +5,9 @@ The expected hashes were captured from the ORIGINAL server-side implementation
 before processing moved to the browser. Here the same synthetic gazettes are
 pushed through the local engine (the code that runs in the browser) and every
 page body, page script block, JSON API response and Excel workbook is compared.
+
+Entries whose figures were deliberately corrected later are named under
+``_revised`` in the golden file (see tests/golden_utils.py).
 """
 import base64
 import json
@@ -12,7 +15,7 @@ import os
 
 import pytest
 
-from core import local_engine as le
+from core import excel_export, local_engine as le
 from tests import golden_utils as gu
 from tests.fixtures.gazette_factory import make_gazette
 
@@ -77,7 +80,9 @@ def test_json_apis_identical(fmt_ws):
     ("mapping_template_CLASS_X", "/api/advanced-analysis/mapping/template/CLASS_X"),
     ("mapping_template_CLASS_XII", "/api/advanced-analysis/mapping/template/CLASS_XII"),
 ])
-def test_workbooks_identical(fmt_ws, key, url):
+def test_workbooks_identical(fmt_ws, key, url, monkeypatch):
+    # Figures only. The A4 layout is applied last; test_excel_print.py checks that it changes no figure.
+    monkeypatch.setattr(excel_export, "finish_workbook", lambda *a, **k: None)
     fmt, ws = fmt_ws
     res = le.handle_api("GET", url, ws)
     assert res["status"] == 200

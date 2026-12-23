@@ -174,7 +174,8 @@
                         <span class="badge-custom {% if status == 'PASS' %}badge-pass{% elif 'COMP' in status %}badge-comp{% elif 'FAIL' in status or 'ESSENTIAL' in status %}badge-fail{% else %}badge-absent{% endif %}">{{ status }}</span>
                     </td>
                     {% for sub in s.subjects[:6] %}
-                    <td class="small" style="white-space:nowrap">{{ sub.subject_code }}</td>
+                    {% set sub_name = get_subject_name(class_level, sub.subject_code) %}
+                    <td class="small" style="min-width:8rem;white-space:normal">{% if sub_name != 'UNKNOWN' %}{{ sub_name }} <span class="text-muted">({{ sub.subject_code }})</span>{% else %}{{ sub.subject_code }}{% endif %}</td>
                     <td>{{ sub.marks }}</td>
                     <td><span class="{% if sub.grade == 'A1' %}text-success fw-bold{% elif sub.grade == 'E' %}text-danger{% endif %}">{{ sub.grade }}</span></td>
                     {% endfor %}

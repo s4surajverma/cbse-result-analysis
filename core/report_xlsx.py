@@ -92,6 +92,16 @@ def merge(ws, r1, c1, r2, c2):
     ws.merged_cells.ranges.add(CellRange(min_col=c1, min_row=r1, max_col=c2, max_row=r2))
 
 
+def report_file(wb, stem, fmt="xlsx", footer="", names=None):
+    """(file name, bytes) of a workbook made with Sheet, as "xlsx" or printed as "pdf" with the same tables."""
+    if fmt == "xlsx":
+        return stem + ".xlsx", workbook_bytes(wb)
+    if fmt == "pdf":
+        from core.sheet_pdf import pdf_bytes
+        return stem + ".pdf", pdf_bytes(wb, stem.replace("_", " "), footer, names)
+    raise ValueError("Unknown file type.")
+
+
 def workbook_bytes(wb):
     buf = io.BytesIO()
     wb.save(buf)
@@ -268,6 +278,7 @@ class Sheet:
             return
         self.row += gap
         ws = self.ws
+        ws.signature = (self.row, list(signatories))          # read by core/sheet_pdf.py
         n = len(signatories)
         span = max(1, self.ncols // n)
         for i, s in enumerate(signatories):

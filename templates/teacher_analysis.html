@@ -55,6 +55,12 @@
     </div>
 </div>
 
+{% if shared_classes %}
+<div class="alert-custom d-block mb-4 small" role="note"><i class="bi bi-people me-1"></i><strong>Shared sections:</strong> the full section is counted for each teacher of
+    {% for c in shared_classes %}{{ c.subject }}, Section {{ c.section }}{% if c.shift != 1 %} (Shift {{ c.shift }}){% endif %} — {{ c.teachers|join(' and ') }}{{ '; ' if not loop.last else '.' }}{% endfor %}
+    If this is not intended, upload the corrected mapping file in <a href="/advanced-analysis?tab=mapping">Advanced Analysis</a>.</div>
+{% endif %}
+
 <!-- Search Bar -->
 <div class="mb-4 fade-in-up">
     <div class="search-field">

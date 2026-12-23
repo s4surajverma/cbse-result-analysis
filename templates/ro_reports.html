@@ -8,7 +8,7 @@
         <div class="page-hero-icon"><i class="bi bi-file-earmark-spreadsheet"></i></div>
         <div class="min-w-0">
             <h1 class="page-hero-title">Result Reports</h1>
-            <p class="page-hero-subtitle">Regional Office {{ cu.region.name if cu.region else '' }} &middot; result-analysis tables and Excel workbooks for one academic year &middot; prepared on this device</p>
+            <p class="page-hero-subtitle">Regional Office {{ cu.region.name if cu.region else '' }} &middot; every report of one academic year in Excel and PDF &middot; prepared on this device</p>
         </div>
     </div>
     <div class="page-hero-actions">
@@ -24,7 +24,7 @@
             <select class="form-select" id="rpYear"><option>Loading…</option></select>
         </div>
         <div class="col-md-4">
-            <label class="form-label-custom">Class shown below</label>
+            <label class="form-label-custom">Class</label>
             <div class="btn-group w-100" role="group" aria-label="Class">
                 <input type="radio" class="btn-check" name="rpClass" id="rpX" value="CLASS_X" checked>
                 <label class="btn btn-outline-custom" for="rpX" id="rpXLabel">Class X</label>
@@ -37,7 +37,7 @@
 </section>
 
 <section class="glass-card-static mb-3 fade-in-up" id="rpDownloads" hidden>
-    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-download"></i>Download Excel reports</h2>
+    <div class="card-head flex-wrap gap-2"><h2><i class="bi bi-download"></i>Download reports</h2>
         <button class="btn btn-outline-custom btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#rpLetterhead" aria-expanded="false"><i class="bi bi-pencil-square me-1"></i>Letterhead &amp; signatories</button></div>
     <div class="collapse mb-3" id="rpLetterhead">
         <div class="border rounded-3 p-3">
@@ -47,23 +47,53 @@
                 <div class="col-md-6"><label class="form-label-custom" for="lhSig1">Signatory (left)</label><input class="form-control form-control-sm" id="lhSig1" maxlength="80" placeholder="Assistant Commissioner"></div>
                 <div class="col-md-6"><label class="form-label-custom" for="lhSig2">Signatory (right)</label><input class="form-control form-control-sm" id="lhSig2" maxlength="80" placeholder="Deputy Commissioner"></div>
             </div>
-            <div class="d-flex gap-2 align-items-center mt-2"><button class="btn btn-primary-custom btn-sm" id="lhSave" type="button">Save</button><span class="small text-muted" id="lhState">Saved in this browser and printed on every report sheet.</span></div>
+            <div class="d-flex gap-2 align-items-center mt-2"><button class="btn btn-primary-custom btn-sm" id="lhSave" type="button">Save</button><span class="small text-muted" id="lhState">Saved in this browser and printed on every report.</span></div>
+            <div class="small text-warning mt-2" id="lhNote" hidden><i class="bi bi-info-circle me-1"></i>Lines typed in Hindi are printed in the Excel files only. For the PDF files, type them in English.</div>
         </div>
     </div>
-    <div class="download-grid">
-        {% for key, letter, title, sub in [
-            ('overview', 'A', 'Result analysis overview', 'Class X & XII of every KV on one sheet'),
-            ('analysis', 'B', 'RO-level result analysis', 'Summary, KV-wise, subject toppers, streams'),
-            ('tables', 'C', 'Consolidated result tables', 'Tables 10 A – 10 M and 12 A – 12 N'),
-            ('subject_X', 'D', 'Subject-wise analysis — X', 'Every KV, boys / girls / total, per subject'),
-            ('subject_XII', 'E', 'Subject-wise analysis — XII', 'Every KV, boys / girls / total, per subject'),
-            ('pi_X', 'F', 'Subject-wise P.I. ranking — X', 'KVs ranked by subject P.I.'),
-            ('pi_XII', 'G', 'Subject-wise P.I. ranking — XII', 'KVs ranked by subject P.I.'),
-            ('all', '⇩', 'All reports (.zip)', 'Workbooks A – G together')] %}
-        <button type="button" class="download-tile" data-dl="{{ key }}" disabled><span class="dt-letter">{{ letter }}</span><span><span class="dt-title d-block">{{ title }}</span><span class="dt-sub">{{ sub }}</span></span></button>
-        {% endfor %}
+    {% macro row(key, mark, title, sub, icon='') %}
+    <div class="dl-row"><span class="dl-mark" aria-hidden="true">{% if icon %}<i class="bi {{ icon }}"></i>{% else %}{{ mark }}{% endif %}</span>
+        <div class="dl-text"><div class="dl-title">{{ title }}</div><div class="dl-sub">{{ sub }}</div></div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="{{ title }}">
+            <button type="button" class="btn btn-outline-custom" data-dl="{{ key }}" data-fmt="xlsx" disabled><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+            <button type="button" class="btn btn-outline-custom" data-dl="{{ key }}" data-fmt="pdf" disabled><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+        </div></div>
+    {% endmacro %}
+    <div class="dl-cols">
+        <div>
+            <h3 class="dl-head">Result tables <span>Class X and XII</span></h3>
+            {% for key, letter, title, sub in [
+                ('overview', 'A', 'Result analysis overview', 'Class X and XII of every KV on one sheet'),
+                ('analysis', 'B', 'RO-level result analysis', 'Summary, KV-wise, subject toppers, streams'),
+                ('tables', 'C', 'Consolidated result tables', 'Tables 10 A – 10 M and 12 A – 12 N'),
+                ('subject_X', 'D', 'Subject-wise analysis, Class X', 'Every KV, boys / girls / total, per subject'),
+                ('subject_XII', 'E', 'Subject-wise analysis, Class XII', 'Every KV, boys / girls / total, per subject'),
+                ('pi_X', 'F', 'Subject-wise P.I. ranking, Class X', 'KVs ranked by subject P.I.'),
+                ('pi_XII', 'G', 'Subject-wise P.I. ranking, Class XII', 'KVs ranked by subject P.I.')] %}
+            {{ row(key, letter, title, sub) }}
+            {% endfor %}
+        </div>
+        <div>
+            <h3 class="dl-head">Regional Analysis <span data-class-name>Class X</span></h3>
+            {% for key, icon, title, sub in [
+                ('an:ov', 'bi-speedometer2', 'Overview', 'Main figures, grades, strengths and concerns'),
+                ('an:rk', 'bi-list-ol', 'Rankings', 'Every KV with rank, P.I., pass % and priority'),
+                ('an:gr', 'bi-grid-1x2', 'KV Groups', 'KVs by P.I. band, above or below the region'),
+                ('an:sb', 'bi-book', 'Subjects', 'Every subject of the region, and each KV in it'),
+                ('an:hf', 'bi-star-half', 'Scores & Failures', 'High scores, compartment and E.R. in each KV'),
+                ('an:pr', 'bi-flag', 'Priorities', 'KVs and subjects that need attention first'),
+                ('an:all', 'bi-journal-text', 'Complete analysis', 'All the sections above in one file'),
+                ('an:kv:all', 'bi-buildings', 'Each KV', 'The result of every KV, one after another')] %}
+            {{ row(key, '', title, sub, icon) }}
+            {% endfor %}
+        </div>
     </div>
-    <div class="small mt-2" id="rpDlState"></div>
+    <div class="dl-cols dl-more">
+        {{ row('hist', '', 'Comparison of years', '', 'bi-graph-up-arrow') }}
+        {{ row('all', '', 'All reports together (.zip)', '', 'bi-file-earmark-zip') }}
+    </div>
+    <div class="small mt-2" id="rpDlState" role="status" aria-live="polite"></div>
+    <p class="method-note mt-2 mb-0">Each table below has its own Excel and PDF buttons. For one KV, or a few KVs side by side, open <a href="/ro" data-analysis-link>Regional Analysis</a>.</p>
 </section>
 
 <div id="rpReport"></div>

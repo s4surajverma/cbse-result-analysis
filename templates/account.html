@@ -13,6 +13,12 @@
     </div>
 </header>
 
+{% if changed %}
+<div class="alert-custom mb-3 fade-in-up" role="status"><i class="bi bi-check-circle me-2"></i>Your password is changed. <a href="{{ home }}">Continue</a></div>
+{% endif %}
+{% if must_change %}
+<div class="alert-custom mb-3 fade-in-up" role="status"><i class="bi bi-key me-2"></i>You logged in with a temporary password. Choose your own password to continue.</div>
+{% else %}
 <div class="row g-3">
     <div class="col-lg-6 fade-in-up">
         <section class="glass-card-static h-100">
@@ -36,13 +42,30 @@
         </section>
     </div>
 </div>
+{% endif %}
+
+<section class="glass-card-static mt-3 fade-in-up" id="password">
+    <div class="card-head"><h2><i class="bi bi-key"></i>{{ 'Choose your password' if must_change else 'Change password' }}</h2></div>
+    <form method="post" action="/account/password" style="max-width:420px" novalidate>
+        <input type="hidden" name="username" value="{{ cu.email }}" autocomplete="username">
+        {% if not must_change %}
+        <div class="mb-3">
+            <label class="form-label-custom" for="currentPassword">Current password</label>
+            <input class="form-control{% if errors.current_password %} is-invalid{% endif %}" id="currentPassword" name="current_password" type="password" required autocomplete="current-password">
+            {% if errors.current_password %}<div class="invalid-feedback d-block">{{ errors.current_password }}</div>{% endif %}
+        </div>
+        {% endif %}
+        {% include "_new_password_fields.html" %}
+        <button class="btn btn-primary-custom" type="submit"><i class="bi bi-check2 me-1"></i>{{ 'Save and continue' if must_change else 'Change password' }}</button>
+    </form>
+</section>
 
 <div class="callout mt-3 fade-in-up">
     <span class="icon-tile tile-green"><i class="bi bi-shield-lock"></i></span>
     <div class="small">
         <strong>Your result data is processed locally on your device and is never uploaded to our servers.</strong>
         Datasets you store are kept in this browser on this device only. They are not synchronised to other devices,
-        browsers or accounts. Use the backup option to move them deliberately.
+        browsers or accounts. To move them, use <a href="/my-data">My Data &amp; Backup</a>.
         <div class="mt-2" id="storageInfo">Checking local storage…</div>
     </div>
 </div>

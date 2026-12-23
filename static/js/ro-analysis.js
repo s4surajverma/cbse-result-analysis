@@ -80,26 +80,18 @@
         });
     }
 
-    /* Class-wise overview of the selected year: each class computed separately, never combined. */
+    /* The two class buttons carry the main figures of their class; each class is computed separately. */
     function yearOverview(year) {
-        var box = $('roYearOverview');
         var ds = records.filter(function (r) { return r.exam_year === year; }).map(function (r) {
             return { kv: r.kv, class_level: r.class_level, exam_year: r.exam_year, profile: r.profile };
         });
         E.call('ro_year_overview', { institutions: institutions, datasets: ds, exam_year: year }).then(function (o) {
-            box.innerHTML = '<div class="card-head"><h2><i class="bi bi-layout-split"></i>Class-wise overview · ' + esc(ay(year)) + '</h2>' +
-                '<span class="small text-muted">Each class is computed separately; figures are never combined.</span></div><div class="row g-3">' +
-                ['CLASS_X', 'CLASS_XII'].map(function (c) {
-                    var v = o[c], lab = c === 'CLASS_X' ? 'Class X' : 'Class XII';
-                    if (!v.with_data) return '<div class="col-md-6"><div class="border rounded-3 p-3 h-100"><strong>' + lab + '</strong><div class="small text-muted mt-1">No data stored for this year.</div></div></div>';
-                    return '<div class="col-md-6"><div class="border rounded-3 p-3 h-100"><div class="d-flex justify-content-between"><strong>' + lab + '</strong>' +
-                        '<span class="small text-muted">' + v.with_data + ' of ' + v.total + ' KVs (' + v.coverage_pct + '%)</span></div>' +
-                        '<div class="d-flex flex-wrap gap-3 mt-2 small"><span>PI <strong>' + v.pi + '</strong></span><span>Pass <strong>' + v.pass_pct + '%</strong></span>' +
-                        '<span>Appeared <strong>' + v.appeared + '</strong></span><span>≥ 90% <strong>' + v.n90 + '</strong> (' + v.p90 + '%)</span>' +
-                        '<span>Comp + E.R. <strong>' + v.not_cleared_rate + '%</strong></span></div></div></div>';
-                }).join('') + '</div>';
-            box.hidden = false;
-        }).catch(function () { box.hidden = true; });
+            if ($('roYear').value !== year) return;
+            [['CLASS_X', 'roXMeta'], ['CLASS_XII', 'roXIIMeta']].forEach(function (c) {
+                var v = o[c[0]];
+                $(c[1]).textContent = v.with_data ? 'PI ' + v.pi + ' · pass ' + v.pass_pct + '% · ' + v.appeared + ' appeared' : 'No data for this year';
+            });
+        }).catch(function () {});
     }
 
     function run() {
@@ -123,7 +115,7 @@
             off();
             $('roAnalysis').innerHTML = res.html;
             $('roContext').innerHTML = '<strong>' + res.coverage.with_data + '</strong> of <strong>' + res.coverage.total_kvs +
-                '</strong> KVs have valid data (' + res.coverage.pct + '% coverage).' + damagedNote;
+                '</strong> KVs have valid data (' + res.coverage.pct + '% coverage). Years and classes are never mixed.' + damagedNote;
             bind();
         }).catch(function (e) { off(); errorBox('roAnalysis', e.message); });
     }
@@ -135,7 +127,7 @@
         var q = ($('rkSearch').value || '').toLowerCase().trim();
         var p = $('rkPriority').value, b = $('rkBand').value;
         rows().forEach(function (tr) {
-            var ok = (!q || tr.dataset.name.indexOf(q) >= 0 || tr.dataset.code.indexOf(q) >= 0) &&
+            var ok = (!q || tr.dataset.search.indexOf(q) >= 0 || tr.dataset.code.indexOf(q) >= 0) &&
                 (!p || tr.dataset.priority === p) && (!b || tr.dataset.band === b);
             tr.hidden = !ok;
         });
@@ -147,6 +139,7 @@
         var n = selected.size;
         $('rkCount').textContent = n;
         $('rkCompare').disabled = n < 2;
+        $('rkBar').hidden = !n;
         var vis = rows().filter(function (tr) { return !tr.hidden; });
         var all = $('rkAll');
         all.checked = vis.length > 0 && vis.every(function (tr) { return selected.has(+tr.dataset.kv); });
@@ -179,7 +172,7 @@
         sec.querySelectorAll('[data-mx]').forEach(function (b) { b.classList.toggle('active', b === btn); });
         sec.querySelectorAll('[data-m]').forEach(function (s) { s.hidden = s.getAttribute('data-m') !== m; });
         var lab = sec.querySelector('[data-mx-label]');
-        if (lab) lab.textContent = '(' + btn.textContent.trim() + ')';
+        if (lab) lab.textContent = btn.textContent.trim();
         sec.querySelectorAll('td[data-hi-pi]').forEach(function (td) {
             td.classList.remove('cell-hi', 'cell-lo');
             if (m === 'pi' || m === 'pass' || m === 'fr') {
@@ -189,27 +182,51 @@
         });
     }
 
-    // ------------------------------------------------------------- CSV
-    function cellText(td) {
-        var vis = Array.prototype.filter.call(td.querySelectorAll('[data-m]'), function (s) { return !s.hidden; });
-        var t = vis.length ? vis.map(function (s) { return s.textContent; }).join(' ') : td.textContent;
-        return t.replace(/\s+/g, ' ').trim();
+    // --------------------------------------------------------- downloads
+    /* Excel or PDF of one section, one KV, the comparison or everything. The file is written from the
+       analysis itself, not from the screen, so it always holds every row and every column. */
+    function exportFile(btn) {
+        var fmt = btn.getAttribute('data-ro-export'), scope = btn.getAttribute('data-scope'), group = btn.closest('.btn-group');
+        var show = group.querySelector('.btn[data-ro-export="' + fmt + '"]'), args = { format: fmt, scope: scope };
+        if (scope === 'cmp') args.kv_ids = ctx.compared;
+        window.KVSRegion.saveFile(show, group.querySelectorAll('button'), function () {
+            return S.getSetting((cfg.scope || 'ro') + '|letterhead', null).then(function (lh) {
+                args.letterhead = lh || {};
+                args.region_name = ctx.payload.region_name;
+                return engineCall('ro_analysis_export', args);
+            });
+        }).catch(function (e) { alert(e.message); });
     }
-    function tableCsv(table, name, skipFirstCol) {
-        var lines = [];
-        Array.prototype.forEach.call(table.querySelectorAll('tr'), function (tr) {
-            var cells = Array.prototype.slice.call(tr.children);
-            if (skipFirstCol) cells = cells.slice(1);
-            lines.push(cells.map(function (c) { return '"' + cellText(c).replace(/"/g, '""') + '"'; }).join(','));
-        });
-        window.KVSLocal.saveBlob(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }), name);
+
+    // ------------------------------------------------------ chart details
+    var tip = null;
+    function showTip(el) {
+        if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
+        tip.innerHTML = el.getAttribute('data-tip').split('|').map(function (t, i) { return i ? '<div>' + esc(t) + '</div>' : '<strong>' + esc(t) + '</strong>'; }).join('');
+        tip.hidden = false;
+        var r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+        var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+        tip.style.left = x + 'px';
+        tip.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
     }
-    function fileStem() { return (regionInfo ? regionInfo.name : 'region') + '_' + ctx.cls + '_' + ctx.year; }
+    document.addEventListener('mouseover', function (e) {
+        var el = e.target.closest && e.target.closest('[data-tip]');
+        if (el) showTip(el); else if (tip) tip.hidden = true;
+    });
+    window.addEventListener('scroll', function () { if (tip) tip.hidden = true; }, true);
 
     // ------------------------------------------------- detail & compare
     function showTab(id) {
         var el = $('tab-' + id);
         if (el) bootstrap.Tab.getOrCreateInstance(el).show();
+    }
+
+    /* Previous / next KV in rank order */
+    function stepKv(by) {
+        var ids = Array.from($('kvPick').options).filter(function (o) { return o.value; })
+            .sort(function (a, b) { return a.dataset.rank - b.dataset.rank; }).map(function (o) { return o.value; });
+        var i = ids.indexOf($('kvPick').value);
+        openKv(ids[i < 0 ? (by > 0 ? 0 : ids.length - 1) : (i + by + ids.length) % ids.length]);
     }
 
     function openKv(id) {
@@ -218,15 +235,18 @@
         loader('kvDetail', 'Preparing institutional analysis…');
         engineCall('ro_kv_detail', { kv_id: +id }).then(function (res) {
             $('kvDetail').innerHTML = res.html;
-            $('kvDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            $('ro-kv').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }).catch(function (e) { errorBox('kvDetail', e.message); });
     }
 
     function compare(ids) {
         showTab('cmp');
+        ctx.compared = ids;
         loader('cmpResult', 'Comparing ' + ids.length + ' KVs on your device…');
         engineCall('ro_compare', { kv_ids: ids }).then(function (res) {
             $('cmpResult').innerHTML = res.html;
+            document.querySelectorAll('#cmpResult [data-mx].active').forEach(setMatrixMetric);
+            $('ro-cmp').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }).catch(function (e) { errorBox('cmpResult', e.message); });
     }
 
@@ -256,9 +276,6 @@
             th.style.cursor = 'pointer';
             th.addEventListener('click', function () { sortBy(th); });
         });
-        $('rkCsv').addEventListener('click', function () { tableCsv($('rkTable'), 'Regional_Rankings_' + fileStem() + '.csv', true); });
-        var mxCsv = $('mxCsv');
-        if (mxCsv) mxCsv.addEventListener('click', function () { tableCsv($('mxTable'), 'Subject_Matrix_' + fileStem() + '.csv'); });
         $('kvPick').addEventListener('change', function () { if (this.value) openKv(this.value); });
         var all = $('cmpAll');
         if (all) all.addEventListener('click', function () { compare(rows().map(function (tr) { return +tr.dataset.kv; })); });
@@ -280,7 +297,18 @@
             if (sec) { sec.hidden = false; sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
             return;
         }
-        if (e.target.closest('#cmpCsv')) tableCsv($('cmpTable'), 'KV_Comparison_' + fileStem() + '.csv');
+        var x = e.target.closest('[data-ro-export]');
+        if (x) { exportFile(x); return; }
+        var st = e.target.closest('[data-kv-step]');
+        if (st) { stepKv(+st.getAttribute('data-kv-step')); return; }
+        if (e.target.closest('[data-subj-close]')) { e.target.closest('.subj-detail').hidden = true; return; }
+        var all = e.target.closest('[data-show-all]');
+        if (all) {
+            var open = all.parentNode.querySelector('.cut-10, .cut-12').classList.toggle('is-open');
+            if (!all.dataset.label) all.dataset.label = all.textContent;
+            all.textContent = open ? 'Show fewer' : all.dataset.label;
+            all.setAttribute('aria-expanded', open);
+        }
     });
 
     $('roYear').addEventListener('change', function () { updateClassLabels(); run(); });

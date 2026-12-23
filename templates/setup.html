@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Guided Setup{% endblock %}
+
+{% block content %}
+{# Rendered in the browser from locally stored data: static/js/setup.js #}
+<header class="page-hero tone-indigo fade-in-up">
+    <div class="page-hero-main">
+        <div class="page-hero-icon"><i class="bi bi-signpost-2"></i></div>
+        <div class="min-w-0">
+            <h1 class="page-hero-title">Guided Setup</h1>
+            <p class="page-hero-subtitle">From the CBSE result file to section-wise and teacher-wise reports, in four steps</p>
+        </div>
+    </div>
+    <div class="page-hero-actions">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Class" id="suClass"></div>
+    </div>
+</header>
+
+<ol class="setup-steps" id="suSteps"></ol>
+<div id="suAlert" aria-live="polite"></div>
+<section class="glass-card-static mb-3" id="suPanel"><div class="text-muted small">Loading…</div></section>
+<div class="d-flex justify-content-between gap-2 mb-4" id="suNav"></div>
+<datalist id="suTeacherNames"></datalist>
+<datalist id="suSectionNames"></datalist>
+<div class="save-bar" id="suSaveBar" hidden>
+    <span id="suSaveText"></span>
+    <button class="btn btn-outline-custom btn-sm" type="button" id="suDiscard">Discard</button>
+    <button class="btn btn-primary-custom btn-sm" type="button" id="suSave"><i class="bi bi-check2 me-1"></i>Save</button>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>window.KVS_SUBJECTS = {{ subject_names|script_json }};</script>
+<script src="/static/js/setup.js?v={{ static_version }}"></script>
+{% endblock %}

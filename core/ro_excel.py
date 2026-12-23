@@ -7,7 +7,12 @@ year, written from core.ro_reports.build_year_report():
   C  Consolidated result tables (10 A … 10 M, 12 A … 12 N)
   D/E  Subject-wise result analysis per KV — Class X / Class XII
   F/G  Subject-wise P.I. ranking of KVs — Class X / Class XII
+
+Every workbook can also be written as PDF (core/sheet_pdf.py), and every section
+of the Result Reports page can be downloaded on its own.
 """
+import re
+
 from core import result_figures as RF
 from core.report_xlsx import (
     TOTAL_FILL,
@@ -16,8 +21,7 @@ from core.report_xlsx import (
     index_sheet,
     merge,
     new_workbook,
-    workbook_bytes,
-    zip_bytes,
+    report_file,
 )
 
 BG = (("B", "B"), ("G", "G"), ("T", "Tot"))
@@ -138,23 +142,24 @@ def _bg_sheet(wb, lh, code, titles, rows, total, region_label):
     return sh
 
 
-def _kv_list_sheet(wb, lh, code, titles, rows):
-    sh = Sheet(wb, code, 3, lh, titles, code=f"TABLE {code}")
-    sh.header([["Sl. No.", "Name of the KV", "State"]])
+def _kv_list_sheet(wb, lh, code, titles, rows, pct=False):
+    sh = Sheet(wb, code, 4 if pct else 3, lh, titles, code=f"TABLE {code}")
+    sh.header([["Sl. No.", "Name of the KV", "State"] + (["Pass %"] if pct else [])])
     if not rows:
         sh.full_row("NIL")
     for r in rows:
-        sh.data([r["sl"], r["name"], r.get("state", "")], left_cols=(2,))
+        sh.data([r["sl"], r["name"], r.get("state", "")] + ([_f(r["pass_pct"])] if pct else []), left_cols=(2,))
     return sh
 
 
-def _toppers_sheet(wb, lh, code, titles, rows):
-    sh = Sheet(wb, code, 5, lh, titles, code=f"TABLE {code}")
-    sh.header([["Position", "Name of the KV", "Name of the student", "Marks Obtained", "Marks in %"]])
+def _toppers_sheet(wb, lh, code, titles, rows, stream=False):
+    sh = Sheet(wb, code, 6 if stream else 5, lh, titles, code=f"TABLE {code}")
+    sh.header([["Position", "Name of the KV", "Name of the student"] + (["Stream"] if stream else []) + ["Marks Obtained", "Marks in %"]])
     if not rows:
         sh.full_row("NIL")
     for t in rows:
-        sh.data([t["position"], t["kv"], f"{t['name']} [{t['roll_no']}]", t["total"], _f(t["pct"])], left_cols=(2, 3))
+        sh.data([t["position"], t["kv"], f"{t['name']} [{t['roll_no']}]"] + ([t.get("stream") or ""] if stream else []) +
+                [t["total"], _f(t["pct"])], left_cols=(2, 3))
     return sh
 
 
@@ -287,219 +292,283 @@ def workbook_analysis(report):
 # C — Consolidated result tables
 # ---------------------------------------------------------------------------
 
-def _tables_plan(report):
-    X, XII = report["classes"]["CLASS_X"], report["classes"]["CLASS_XII"]
-    plan = []
-    if X:
-        plan += [("10 A", "Overall result analysis - X"), ("10 B", "Grade-wise analysis - X"),
-                 ("10 C", "Subject-wise analysis - X"), ("10 D", "Number of students (Boys / Girls) - X"),
-                 ("10 E", "List of toppers (≥ 90%) - X"), ("10 F", "List of students having all A1 grades - X"),
-                 ("10 G", "List of KVs achieving 100% result - X")]
-        plan += [(f"10 {c}", f"List of KVs with pass % of {t}% & above - X") for c, t in zip("HIJK", (60, 70, 80, 90))]
-        plan += [("10 L", "Comparison of 3 years' result - X"), ("10 M", "Number of KVs achieving 100% (3 years) - X")]
-    if XII:
-        plan += [("12 A", "Overall result analysis - XII (all streams)")]
-        plan += [(f"12 A{i}", f"Overall result analysis - XII {s}") for i, s in enumerate(RF.STREAMS, 1)]
-        plan += [("12 B", "Grade-wise analysis - XII (all streams)")]
-        plan += [(f"12 B{i}", f"Grade-wise analysis - XII {s}") for i, s in enumerate(RF.STREAMS, 1)]
-        plan += [("12 C", "Subject-wise analysis - XII"), ("12 D", "Number of students (Boys / Girls) - XII")]
-        plan += [(f"12 D{i}", f"Number of students (Boys / Girls) - XII {s}") for i, s in enumerate(RF.STREAMS, 1)]
-        plan += [(f"12 E{i}", f"List of toppers (≥ 90%) - XII {s}") for i, s in enumerate(RF.STREAMS, 1)]
-        plan += [("12 F", "List of students having all A1 grades - XII"), ("12 G", "List of KVs achieving 100% result - XII")]
-        plan += [(f"12 {c}", f"List of KVs with pass % of {t}% & above - XII") for c, t in zip("HIJK", (60, 70, 80, 90))]
-        plan += [("12 L", "Comparison of 3 years' result - XII"), ("12 M", "Number of KVs achieving 100% (3 years) - XII")]
-        if X:
-            plan += [("12 N", "KVs achieving 100% in both X & XII")]
-    return plan
+BG_WIDTHS = [6, 30, 9, 9, 9, 9, 8, 9, 8, 9]
+
+
+def _subjects_sheet(wb, lh, code, titles, rep):
+    sh = Sheet(wb, code, 18, lh, titles, code=f"TABLE {code}")
+    sh.header(SUBJECT_HEAD)
+    merged = {k: RF.empty_subject_stats() for k in RF.GENDERS}
+    for i, s in enumerate(rep["subjects"], 1):
+        sh.group([i, s["label"]], [[lab] + _subject_row(s["total"][k]) for k, lab in BG], lead_left=(2,))
+    for s in rep["subjects"]:
+        for k in RF.GENDERS:
+            st = s["total"][k]
+            merged[k] = RF.merge_subject_stats(merged[k], {"appeared": st["appeared"], "passed": st["passed"],
+                                                          "registered": st["registered"], "grades": st["grades"],
+                                                          "nxw": st["nxw"], "entries": st["entries"]})
+    sh.group(["ALL SUBJECTS", None], [[lab] + _subject_row(RF.subject_figures(merged[k])) for k, lab in BG], total=True, lead_block=True)
+    return sh
+
+
+def _all_a1_sheet(wb, lh, code, titles, rows, pct):
+    sh = Sheet(wb, code, 5 if pct else 4, lh, titles, code=f"TABLE {code}")
+    sh.header([["Sl. No.", "Name of the KV", "Student Name", "Grade"] + (["Marks in %"] if pct else [])])
+    if not rows:
+        sh.full_row("NIL")
+    for a in rows:
+        sh.data([a["sl"], a["kv"], f"{a['name']} [{a['roll_no']}]", "A1"] + ([_f(a["pct"])] if pct else []), left_cols=(2, 3))
+    return sh
+
+
+def _comparison_sheet(wb, lh, code, titles, cmp_, region):
+    sh = Sheet(wb, code, 5, lh, titles, code=f"TABLE {code}")
+    sh.header([[("Sl. No.", 1, 2), ("Name of the KV", 1, 2), ("Pass %", 3, 1)], cmp_["years"]])
+    for row in cmp_["rows"]:
+        sh.data([row["sl"], row["name"]] + [_f(v) if v is not None else "-" for v in row["values"]], left_cols=(2,))
+    sh.data([region, None] + [_f(v) if v is not None else "-" for v in cmp_["region"]], bold=True, fill=TOTAL_FILL)
+    merge(sh.ws, sh.row - 1, 1, sh.row - 1, 2)
+    sh.note("“-” : no data stored on this device for that year.")
+    return sh
+
+
+def _count_100_sheet(wb, lh, code, titles, cmp_, region, roman):
+    sh = Sheet(wb, code, 5, lh, titles, code=f"TABLE {code}")
+    sh.header([[("Sl. No.", 1, 3), ("Name of the Region", 1, 3), (f"Class {roman}", 3, 1)],
+               [("No. of KVs with 100% pass %", 3, 1)], cmp_["years"]])
+    sh.data([1, region] + [v if v is not None else "-" for v in cmp_["kvs_100"]], left_cols=(2,))
+    sh.data([None, "KVs with data stored"] + cmp_["kvs_with_data"], left_cols=(2,), size=9)
+    return sh
+
+
+def _class_tables(report, rep, single):
+    """
+    [(section of the page, sheet, line of the contents, column widths, frozen columns, function that writes the sheet)]
+    for one class. single: the table is downloaded on its own and holds every column shown on the page, for example
+    the percentages in the lists; workbook C keeps the layout of the consolidated tables.
+    """
+    lh, region = report["letterhead"], report["region_label"]
+    head = f"ANALYSIS OF CBSE RESULT : {report['academic_year']}"
+    c, r, ex, streams = rep["code"], rep["roman"], rep["exam"], rep["streams"]
+    out = []
+
+    def add(section, letter, line, widths, freeze, make, title, *args):
+        code = f"{c} {letter}"
+        out.append((section, code, f"{line} - {r}" if "{" not in line else line.format(r), widths, freeze,
+                    lambda wb: make(wb, lh, code, [head, title], *args)))
+
+    result = f"OVERALL RESULT OF THE REGION - {ex} : CLASS {r}"
+    add("ov", "A", "Overall result analysis - {} (all streams)" if c == "12" else "Overall result analysis", RESULT_WIDTHS, 5,
+        _result_sheet, result + (" ( ALL Stream )" if c == "12" else ""), rep["kvs"], rep["total"], region)
+    for i, s in enumerate(streams, 1):
+        add("st", f"A{i}", "Overall result analysis - {} " + s["name"], RESULT_WIDTHS, 5,
+            _result_sheet, f"{result} ( {s['name'].upper()} Stream )", s["kvs"], s["total"], region)
+    result = f"GRADE-WISE RESULT OF THE REGION - {ex} : CLASS {r}"
+    add("gr", "B", "Grade-wise analysis - {} (all streams)" if c == "12" else "Grade-wise analysis", GRADE_WIDTHS, 3,
+        _grade_sheet, result, rep["kvs"], rep["total"], region)
+    for i, s in enumerate(streams, 1):
+        add("st", f"B{i}", "Grade-wise analysis - {} " + s["name"], GRADE_WIDTHS, 3,
+            _grade_sheet, f"{result} ( {s['name'].upper()} Stream )", s["kvs"], s["total"], region)
+    add("sb", "C", "Subject-wise analysis", SUBJECT_WIDTHS, 3, _subjects_sheet, f"SUBJECT-WISE RESULT ANALYSIS OF THE REGION - {ex} : CLASS {r}", rep)
+    add("bg", "D", "Number of students (Boys / Girls)", BG_WIDTHS, 2,
+        _bg_sheet, f"Statement of number of students appeared and passed (Boys/Girls) - Class {r}", rep["kvs"], rep["total"], region)
+    for i, s in enumerate(streams, 1):
+        add("st", f"D{i}", "Number of students (Boys / Girls) - {} " + s["name"], BG_WIDTHS, 2,
+            _bg_sheet, f"Statement of number of students appeared & passed (Boys/Girls) - {r} {s['name'].upper()} stream", s["kvs"], s["total"], region)
+    toppers = "LIST OF TOPPERS IN CBSE EXAM - Class {} (>= 90% only)"
+    if c == "10" or single:
+        add("tp", "E", "List of toppers (≥ 90%) - {} (all streams)" if c == "12" else "List of toppers (≥ 90%)", [9, 30, 40] + ([14] if c == "12" else []) + [10, 10], 0,
+            _toppers_sheet, toppers.format(f"{r} all streams" if c == "12" else r), rep["toppers"], c == "12")
+    if c == "12":
+        for i, s in enumerate(RF.STREAMS, 1):
+            add("tp st", f"E{i}", "List of toppers (≥ 90%) - {} " + s, [9, 30, 40, 10, 10], 0,
+                _toppers_sheet, toppers.format(f"{r} {s.upper()} stream"), rep["toppers_by_stream"].get(s, []))
+    add("a1", "F", "List of students having all A1 grades", [8, 32, 40, 8, 10] if single else [8, 32, 40, 8], 0,
+        _all_a1_sheet, f"LIST OF STUDENTS WHO SECURED A1 GRADE IN ALL SUBJECTS - CLASS {r}", rep["all_a1"], single)
+    widths = [8, 40, 16, 10] if single else [8, 40, 16]
+    add("ls", "G", "List of KVs achieving 100% result", widths, 0,
+        _kv_list_sheet, f"List of KVs achieving 100% result in Class {r} ({ex})", rep["lists"]["100"], single)
+    for letter, t in zip("HIJK", (60, 70, 80, 90)):
+        add("ls", letter, f"List of KVs with pass % of {t}% & above", widths, 0,
+            _kv_list_sheet, f"List of KVs with pass percentage of {t}% & above - {ex} (Class {r})", rep["lists"][str(t)], single)
+    add("cm", "L", "Comparison of 3 years' result", [8, 40, 12, 12, 12], 2,
+        _comparison_sheet, f"COMPARISON WITH LAST THREE YEARS - {ex} (Class {r})", rep["comparison"], region)
+    add("cm", "M", "Number of KVs achieving 100% (3 years)", [8, 34, 12, 12, 12], 0,
+        _count_100_sheet, f"NUMBER OF KVs WITH 100% PASS PERCENTAGE - {ex} (Class {r})", rep["comparison"], region, r)
+    return out
+
+
+def _both_100(report):
+    return ("ls", "12 N", "KVs achieving 100% in both X & XII", [8, 40, 16], 0,
+            lambda wb: _kv_list_sheet(wb, report["letterhead"], "12 N", [f"ANALYSIS OF CBSE RESULT : {report['academic_year']}",
+                                      "LIST OF KVs WITH PASS PERCENTAGE 100 IN CLASS 10th & 12th BOTH"], report["both_100"]))
+
+
+def _write_tables(report, plan, titles):
+    """A workbook of the planned tables; the contents come first when there is more than one."""
+    lh = report["letterhead"]
+    wb = new_workbook()
+    if len(plan) > 1:
+        idx = index_sheet(wb, lh, titles, [(f"{code}: {line}", code) for _, code, line, *_ in plan])
+        idx.signature(lh.get("signatories", []))
+        idx.finish([8, 60, 12])
+    for _, _, _, widths, freeze, make in plan:
+        _sig(make(wb), lh, widths, freeze=freeze)
+    return wb
 
 
 def workbook_tables(report):
-    lh = dict(report["letterhead"])
-    ay = report["academic_year"]
-    region = report["region_label"]
-    wb = new_workbook()
-    plan = _tables_plan(report)
-    idx = index_sheet(wb, lh, [f"ANALYSIS OF CBSE RESULT (AISSE & AISSCE) : {ay}", "CONSOLIDATED RESULT TABLES"],
-                      [(f"{code}: {label}", code) for code, label in plan])
-    idx.signature(lh.get("signatories", []))
-    idx.finish([8, 60, 12])
-    head = f"ANALYSIS OF CBSE RESULT : {ay}"
-
-    for rep in (report["classes"]["CLASS_X"], report["classes"]["CLASS_XII"]):
-        if not rep:
-            continue
-        c, r, ex = rep["code"], rep["roman"], rep["exam"]
-        streams = rep["streams"]
-        # A — overall result
-        sh = _result_sheet(wb, lh, f"{c} A", [head, f"OVERALL RESULT OF THE REGION - {ex} : CLASS {r}" +
-                                              (" ( ALL Stream )" if c == "12" else "")], rep["kvs"], rep["total"], region)
-        _sig(sh, lh, RESULT_WIDTHS, freeze=5)
-        for i, s in enumerate(streams, 1):
-            sh = _result_sheet(wb, lh, f"{c} A{i}", [head, f"OVERALL RESULT OF THE REGION - {ex} : CLASS {r} ( {s['name'].upper()} Stream )"],
-                               s["kvs"], s["total"], region)
-            _sig(sh, lh, RESULT_WIDTHS, freeze=5)
-        # B — grade-wise
-        sh = _grade_sheet(wb, lh, f"{c} B", [head, f"GRADE-WISE RESULT OF THE REGION - {ex} : CLASS {r}"], rep["kvs"], rep["total"], region)
-        _sig(sh, lh, GRADE_WIDTHS, freeze=3)
-        for i, s in enumerate(streams, 1):
-            sh = _grade_sheet(wb, lh, f"{c} B{i}", [head, f"GRADE-WISE RESULT OF THE REGION - {ex} : CLASS {r} ( {s['name'].upper()} Stream )"],
-                              s["kvs"], s["total"], region)
-            _sig(sh, lh, GRADE_WIDTHS, freeze=3)
-        # C — subject-wise result of the region
-        sh = Sheet(wb, f"{c} C", 18, lh, [head, f"SUBJECT-WISE RESULT ANALYSIS OF THE REGION - {ex} : CLASS {r}"], code=f"TABLE {c} C")
-        sh.header(SUBJECT_HEAD)
-        merged = {k: RF.empty_subject_stats() for k in RF.GENDERS}
-        for i, s in enumerate(rep["subjects"], 1):
-            sh.group([i, s["label"]], [[lab] + _subject_row(s["total"][k]) for k, lab in BG], lead_left=(2,))
-        for s in rep["subjects"]:
-            for k in RF.GENDERS:
-                st = s["total"][k]
-                merged[k] = RF.merge_subject_stats(merged[k], {"appeared": st["appeared"], "passed": st["passed"],
-                                                              "registered": st["registered"], "grades": st["grades"],
-                                                              "nxw": st["nxw"], "entries": st["entries"]})
-        sh.group(["ALL SUBJECTS", None], [[lab] + _subject_row(RF.subject_figures(merged[k])) for k, lab in BG], total=True, lead_block=True)
-        _sig(sh, lh, SUBJECT_WIDTHS, freeze=3)
-        # D — boys / girls statement
-        sh = _bg_sheet(wb, lh, f"{c} D", [head, f"Statement of number of students appeared and passed (Boys/Girls) - Class {r}"],
-                       rep["kvs"], rep["total"], region)
-        _sig(sh, lh, [6, 30, 9, 9, 9, 9, 8, 9, 8, 9], freeze=2)
-        for i, s in enumerate(streams, 1):
-            sh = _bg_sheet(wb, lh, f"{c} D{i}", [head, f"Statement of number of students appeared & passed (Boys/Girls) - {r} {s['name'].upper()} stream"],
-                           s["kvs"], s["total"], region)
-            _sig(sh, lh, [6, 30, 9, 9, 9, 9, 8, 9, 8, 9], freeze=2)
-        # E — toppers (≥ 90%)
-        if c == "10":
-            sh = _toppers_sheet(wb, lh, "10 E", [head, "LIST OF TOPPERS IN CBSE EXAM - Class X (>= 90% only)"], rep["toppers"])
-            _sig(sh, lh, [9, 30, 40, 10, 10])
-        else:
-            for i, s in enumerate(RF.STREAMS, 1):
-                sh = _toppers_sheet(wb, lh, f"12 E{i}", [head, f"LIST OF TOPPERS IN CBSE EXAM - Class XII {s.upper()} stream (>= 90% only)"],
-                                    rep["toppers_by_stream"].get(s, []))
-                _sig(sh, lh, [9, 30, 40, 10, 10])
-        # F — all A1
-        sh = Sheet(wb, f"{c} F", 4, lh, [head, f"LIST OF STUDENTS WHO SECURED A1 GRADE IN ALL SUBJECTS - CLASS {r}"], code=f"TABLE {c} F")
-        sh.header([["Sl. No.", "Name of the KV", "Student Name", "Grade"]])
-        if not rep["all_a1"]:
-            sh.full_row("NIL")
-        for a in rep["all_a1"]:
-            sh.data([a["sl"], a["kv"], f"{a['name']} [{a['roll_no']}]", "A1"], left_cols=(2, 3))
-        _sig(sh, lh, [8, 32, 40, 8])
-        # G … K — lists by pass %
-        sh = _kv_list_sheet(wb, lh, f"{c} G", [head, f"List of KVs achieving 100% result in Class {r} ({ex})"], rep["lists"]["100"])
-        _sig(sh, lh, [8, 40, 16])
-        for code, t in zip("HIJK", (60, 70, 80, 90)):
-            sh = _kv_list_sheet(wb, lh, f"{c} {code}", [head, f"List of KVs with pass percentage of {t}% & above - {ex} (Class {r})"],
-                                rep["lists"][str(t)])
-            _sig(sh, lh, [8, 40, 16])
-        # L — 3-year comparison
-        cmp_ = rep["comparison"]
-        sh = Sheet(wb, f"{c} L", 5, lh, [head, f"COMPARISON WITH LAST THREE YEARS - {ex} (Class {r})"], code=f"TABLE {c} L")
-        sh.header([[("Sl. No.", 1, 2), ("Name of the KV", 1, 2), ("Pass %", 3, 1)], cmp_["years"]])
-        for row in cmp_["rows"]:
-            sh.data([row["sl"], row["name"]] + [_f(v) if v is not None else "-" for v in row["values"]], left_cols=(2,))
-        sh.data([region, None] + [_f(v) if v is not None else "-" for v in cmp_["region"]], bold=True, fill=TOTAL_FILL)
-        merge(sh.ws, sh.row - 1, 1, sh.row - 1, 2)
-        sh.note("“-” : no data stored on this device for that year.")
-        _sig(sh, lh, [8, 40, 12, 12, 12], freeze=2)
-        # M — number of KVs with 100%
-        sh = Sheet(wb, f"{c} M", 5, lh, [head, f"NUMBER OF KVs WITH 100% PASS PERCENTAGE - {ex} (Class {r})"], code=f"TABLE {c} M")
-        sh.header([[("Sl. No.", 1, 3), ("Name of the Region", 1, 3), (f"Class {r}", 3, 1)],
-                   [("No. of KVs with 100% pass %", 3, 1)], cmp_["years"]])
-        sh.data([1, region] + [v if v is not None else "-" for v in cmp_["kvs_100"]], left_cols=(2,))
-        sh.data([None, "KVs with data stored"] + cmp_["kvs_with_data"], left_cols=(2,), size=9)
-        _sig(sh, lh, [8, 34, 12, 12, 12])
-
-    if report["classes"]["CLASS_X"] and report["classes"]["CLASS_XII"]:
-        sh = _kv_list_sheet(wb, lh, "12 N", [head, "LIST OF KVs WITH PASS PERCENTAGE 100 IN CLASS 10th & 12th BOTH"], report["both_100"])
-        _sig(sh, lh, [8, 40, 16])
-    return wb
+    classes = [rep for rep in report["classes"].values() if rep]
+    plan = [t for rep in classes for t in _class_tables(report, rep, False)]
+    if len(classes) == 2:
+        plan.append(_both_100(report))
+    return _write_tables(report, plan, [f"ANALYSIS OF CBSE RESULT (AISSE & AISSCE) : {report['academic_year']}", "CONSOLIDATED RESULT TABLES"])
 
 
 # ---------------------------------------------------------------------------
 # D/E, F/G — subject-wise workbooks
 # ---------------------------------------------------------------------------
 
-def workbook_subjectwise(report, class_level):
+def _per_kv_sheet(wb, report, rep, s):
+    """Table P: boys, girls and total of every KV in one subject."""
+    lh = report["letterhead"]
+    sh = Sheet(wb, s["code"], 18, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {report['academic_year']} : CLASS {rep['roman']}",
+                                        f"SUBJECT-WISE RESULT ANALYSIS OF THE REGION - {s['label']}"],
+               code=f"TABLE {rep['code']} P")
+    sh.header([["Sl. No.", "Name of the KV", "B/G", "Total Appeared", "Total Passed", "Pass %"] + RF.GRADES +
+               ["Total Grades", "N x W", "P.I."]])
+    for r in s["kvs"]:
+        sh.group([r["sl"], r["name"]], [[lab] + _subject_row(r["fig"][k]) for k, lab in BG], lead_left=(2,))
+    sh.group([report["region_label"], None], [[lab] + _subject_row(s["total"][k]) for k, lab in BG], total=True, lead_block=True)
+    _sig(sh, lh, [6, 30, 6, 10, 10, 9] + [7] * 9 + [9, 10, 9], freeze=3)
+
+
+def _ranking_sheet(wb, report, rep, s, name=None):
+    """Table Q: the KVs ranked by P.I. in one subject."""
+    lh, single, pi = report["letterhead"], bool(name), s["total"]["T"]["pi"]        # alone in a file: also the difference to the region, as on screen
+    sh = Sheet(wb, name or s["code"], 18 if single else 17, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {report['academic_year']} : CLASS {rep['roman']}",
+                                               f"SUBJECT-WISE P.I. ANALYSIS OF THE REGION - {s['label']}"],
+               code=f"TABLE {rep['code']} Q")
+    sh.header([["Rank", "Name of the KV", "Total Appeared", "Total Passed", "Pass %"] + RF.GRADES +
+               ["Total Grades", "N x W", "P.I."] + (["vs region"] if single else [])])
+    for r in s["ranking"]:
+        d = round(r["pi"] - pi, 2)
+        sh.data([r["position"], r["name"]] + _subject_row(r["fig"]) + ([f"{d:+.2f}" if d else "0"] if single else []), left_cols=(2,),
+                fills={18: "good" if d > 0 else "bad"} if single and d else None)
+    sh.data([report["region_label"], None] + _subject_row(s["total"]["T"]), bold=True, fill=TOTAL_FILL)
+    merge(sh.ws, sh.row - 1, 1, sh.row - 1, 2)
+    sh.note("KVs are ranked by subject P.I. (equal P.I. share a rank).")
+    _sig(sh, lh, [6, 30, 10, 10, 9] + [7] * 9 + [9, 10, 9] + ([10] if single else []), freeze=2)
+
+
+def _subject_book(report, class_level, title, sheet):
     rep = report["classes"][class_level]
     if not rep:
         return None
     lh = report["letterhead"]
-    ay = report["academic_year"]
     wb = new_workbook()
-    idx = index_sheet(wb, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {ay} : CLASS {rep['roman']}",
-                               f"SUBJECT-WISE RESULT ANALYSIS OF THE REGION - CLASS {rep['roman']}"],
+    idx = index_sheet(wb, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {report['academic_year']} : CLASS {rep['roman']}",
+                               f"{title} OF THE REGION - CLASS {rep['roman']}"],
                       [(s["subject"].upper(), s["code"]) for s in rep["subjects"]],
                       ncols=3, columns=("Sl. No.", "Subject Name", "Subject Code"))
     idx.signature(lh.get("signatories", []))
     idx.finish([8, 40, 14])
     for s in rep["subjects"]:
-        sh = Sheet(wb, s["code"], 18, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {ay} : CLASS {rep['roman']}",
-                                            f"SUBJECT-WISE RESULT ANALYSIS OF THE REGION - {s['label']}"],
-                   code=f"TABLE {rep['code']} P")
-        sh.header([["Sl. No.", "Name of the KV", "B/G", "Total Appeared", "Total Passed", "Pass %"] + RF.GRADES +
-                   ["Total Grades", "N x W", "P.I."]])
-        for r in s["kvs"]:
-            sh.group([r["sl"], r["name"]], [[lab] + _subject_row(r["fig"][k]) for k, lab in BG], lead_left=(2,))
-        sh.group([report["region_label"], None], [[lab] + _subject_row(s["total"][k]) for k, lab in BG], total=True, lead_block=True)
-        _sig(sh, lh, [6, 30, 6, 10, 10, 9] + [7] * 9 + [9, 10, 9], freeze=3)
+        sheet(wb, report, rep, s)
     return wb
+
+
+def workbook_subjectwise(report, class_level):
+    return _subject_book(report, class_level, "SUBJECT-WISE RESULT ANALYSIS", _per_kv_sheet)
 
 
 def workbook_subject_pi(report, class_level):
+    return _subject_book(report, class_level, "SUBJECT-WISE P.I. ANALYSIS", _ranking_sheet)
+
+
+# ---------------------------------------------------------------------------
+# One section of the page, one subject
+# ---------------------------------------------------------------------------
+
+SECTION_NAMES = {"ov": "Overall_Result", "gr": "Grade_wise_Result", "sb": "Subject_wise_Result", "bg": "Boys_and_Girls", "tp": "Toppers",
+                 "a1": "All_A1_Students", "ls": "KVs_by_Pass_Percentage", "cm": "Three_Year_Comparison", "st": "Stream_wise_Result",
+                 "stp": "Subject_Toppers"}
+
+
+def workbook_section(report, class_level, section):
+    """The tables of one section of the Result Reports page."""
     rep = report["classes"][class_level]
-    if not rep:
-        return None
-    lh = report["letterhead"]
-    ay = report["academic_year"]
+    if section == "stp":
+        wb = new_workbook()
+        _subject_toppers_sheet(wb, report["letterhead"], f"{rep['roman']} Subject Toppers",
+                               [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {report['academic_year']}", f"CLASS {rep['roman']} Subject-wise toppers"], rep)
+        return wb
+    plan = [t for t in _class_tables(report, rep, True) if section in t[0].split()]
+    if section == "ls" and all(report["classes"].values()):
+        plan.append(_both_100(report))
+    if not plan:
+        raise ValueError("Unknown report section.")
+    return _write_tables(report, plan, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) : {report['academic_year']}",
+                                        f"{SECTION_NAMES[section].replace('_', ' ').upper()} : CLASS {rep['roman']}"])
+
+
+def workbook_subject(report, class_level, code):
+    """Tables P and Q of one subject."""
+    rep = report["classes"][class_level]
+    s = next((x for x in rep["subjects"] if x["code"] == code), None)
+    if not s:
+        raise ValueError("This subject has no candidates in the selected class and year.")
     wb = new_workbook()
-    idx = index_sheet(wb, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {ay} : CLASS {rep['roman']}",
-                               f"SUBJECT-WISE P.I. ANALYSIS OF THE REGION - CLASS {rep['roman']}"],
-                      [(s["subject"].upper(), s["code"]) for s in rep["subjects"]],
-                      ncols=3, columns=("Sl. No.", "Subject Name", "Subject Code"))
-    idx.signature(lh.get("signatories", []))
-    idx.finish([8, 40, 14])
-    for s in rep["subjects"]:
-        sh = Sheet(wb, s["code"], 17, lh, [f"ANALYSIS OF CBSE RESULT ({rep['exam']}) {ay} : CLASS {rep['roman']}",
-                                            f"SUBJECT-WISE P.I. ANALYSIS OF THE REGION - {s['label']}"],
-                   code=f"TABLE {rep['code']} Q")
-        sh.header([["Rank", "Name of the KV", "Total Appeared", "Total Passed", "Pass %"] + RF.GRADES +
-                   ["Total Grades", "N x W", "P.I."]])
-        for r in s["ranking"]:
-            sh.data([r["position"], r["name"]] + _subject_row(r["fig"]), left_cols=(2,))
-        sh.data([report["region_label"], None] + _subject_row(s["total"]["T"]), bold=True, fill=TOTAL_FILL)
-        merge(sh.ws, sh.row - 1, 1, sh.row - 1, 2)
-        sh.note("KVs are ranked by subject P.I. (equal P.I. share a rank).")
-        _sig(sh, lh, [6, 30, 10, 10, 9] + [7] * 9 + [9, 10, 9], freeze=2)
-    return wb
+    _ranking_sheet(wb, report, rep, s, name=f"{code} PI ranking")
+    _per_kv_sheet(wb, report, rep, s)
+    return s, wb
 
 
 # ---------------------------------------------------------------------------
-# Download entry point
+# Download entry points
 # ---------------------------------------------------------------------------
 
-def report_files(report, which="all"):
-    """Returns (filename, bytes). which: overview|analysis|tables|subject_X|subject_XII|pi_X|pi_XII|all."""
+def _out(report, wb, stem, fmt):
+    """The workbook as Excel or PDF."""
+    kvs = [k for rep in report["classes"].values() if rep for k in rep["kvs"]]
+    region = report.get("region_name")
+    return report_file(wb, stem, fmt, footer=f"{region + ' region · ' if region else ''}prepared on {report['generated_on']}",
+                       names={k["name"]: f"KV {k['kv_code']}".strip() for k in kvs})
+
+
+def section_file(report, class_level, section, fmt="xlsx", code=None):
+    """(filename, bytes) of one section of the page; section "kvs" with a subject code: that subject in every KV."""
+    rep = report["classes"].get(class_level)
+    if not rep:
+        raise ValueError("No data for this class in the selected year.")
+    year, region = _stem(report)
+    if section == "kvs":
+        s, wb = workbook_subject(report, class_level, str(code))
+        name = f"Subject_{re.sub('[^A-Za-z0-9]+', '_', s['subject']).strip('_')}_{s['code']}"
+    else:
+        wb, name = workbook_section(report, class_level, section), SECTION_NAMES.get(section)
+    return _out(report, wb, f"{year}_{rep['roman']}_{name}_{region}", fmt)
+
+
+REPORTS = ("overview", "analysis", "tables", "subject_X", "subject_XII", "pi_X", "pi_XII")       # A – G
+
+
+def report_files(report, which, fmt="xlsx"):
+    """(filename, bytes) of one of the reports A – G (which: a key of REPORTS); fmt: xlsx|pdf."""
     year, region = _stem(report)
     builders = [
-        ("overview", f"A_{year}_Result_Analysis_Overview_{region}.xlsx", lambda: workbook_overview(report)),
-        ("analysis", f"B_{year}_RO_Level_Result_Analysis_{region}.xlsx", lambda: workbook_analysis(report)),
-        ("tables", f"C_{year}_Consolidated_Result_Tables_{region}.xlsx", lambda: workbook_tables(report)),
-        ("subject_X", f"D_{year}_X_Subject_wise_Analysis_{region}.xlsx", lambda: workbook_subjectwise(report, "CLASS_X")),
-        ("subject_XII", f"E_{year}_XII_Subject_wise_Analysis_{region}.xlsx", lambda: workbook_subjectwise(report, "CLASS_XII")),
-        ("pi_X", f"F_{year}_X_Subject_wise_PI_Analysis_{region}.xlsx", lambda: workbook_subject_pi(report, "CLASS_X")),
-        ("pi_XII", f"G_{year}_XII_Subject_wise_PI_Analysis_{region}.xlsx", lambda: workbook_subject_pi(report, "CLASS_XII")),
+        ("overview", f"A_{year}_Result_Analysis_Overview_{region}", lambda: workbook_overview(report)),
+        ("analysis", f"B_{year}_RO_Level_Result_Analysis_{region}", lambda: workbook_analysis(report)),
+        ("tables", f"C_{year}_Consolidated_Result_Tables_{region}", lambda: workbook_tables(report)),
+        ("subject_X", f"D_{year}_X_Subject_wise_Analysis_{region}", lambda: workbook_subjectwise(report, "CLASS_X")),
+        ("subject_XII", f"E_{year}_XII_Subject_wise_Analysis_{region}", lambda: workbook_subjectwise(report, "CLASS_XII")),
+        ("pi_X", f"F_{year}_X_Subject_wise_PI_Analysis_{region}", lambda: workbook_subject_pi(report, "CLASS_X")),
+        ("pi_XII", f"G_{year}_XII_Subject_wise_PI_Analysis_{region}", lambda: workbook_subject_pi(report, "CLASS_XII")),
     ]
-    if which != "all":
-        for key, name, fn in builders:
-            if key == which:
-                wb = fn()
-                if wb is None:
-                    raise ValueError("No data for this class in the selected year.")
-                return name, workbook_bytes(wb)
-        raise ValueError(f"Unknown report: {which}")
-    files = []
-    for key, name, fn in builders:
-        wb = fn()
-        if wb is not None:
-            files.append((name, workbook_bytes(wb)))
-    return f"{year}_Result_Analysis_{region}.zip", zip_bytes(files)
+    for key, stem, fn in builders:
+        if key == which:
+            wb = fn()
+            if wb is None:
+                raise ValueError("No data for this class in the selected year.")
+            return _out(report, wb, stem, fmt)
+    raise ValueError(f"Unknown report: {which}")

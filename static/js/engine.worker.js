@@ -81,6 +81,7 @@ async function ensurePackages(names) {
 }
 
 function packagesFor(cmd, args) {
+    if (cmd === 'ro_analysis_export' && args.format === 'pdf') return [];
     if (/_export$/.test(cmd) || cmd === 'ro_shift_templates' || cmd === 'ro_read_shift_map') return ['openpyxl'];
     if (cmd !== 'api') return [];
     var p = args.path || '';

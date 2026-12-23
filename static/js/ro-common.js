@@ -103,6 +103,13 @@
             school_name: r.school_name, file_name: r.file_name, profile: r.profile };
     }
 
-    window.KVSRegion = { load: load, kvKey: kvKey, normalise: normalise, baseName: baseName, saveInfo: saveInfo,
+    /* Makes one Excel or PDF file on this device and saves it. The button shows a spinner; the buttons beside it wait. */
+    function saveFile(btn, buttons, make) {
+        return window.KVSLocal.whileBusy(btn, buttons, function () {
+            return make().then(function (res) { window.KVSLocal.saveB64(res.file_b64, res.filename); return res; });
+        });
+    }
+
+    window.KVSRegion = { load: load, saveFile: saveFile, kvKey: kvKey, normalise: normalise, baseName: baseName, saveInfo: saveInfo,
         setTwoShift: setTwoShift, forEngine: forEngine, suffix: SUFFIX, clean: clean };
 })();

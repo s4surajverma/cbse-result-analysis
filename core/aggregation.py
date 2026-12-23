@@ -11,16 +11,40 @@ FAIL_GRADES = {"E", "COMP", "ER", "FAIL", "F", "AB", "ABSENT"}
 
 # ═════════════════════════════════════════════════════════════════════════
 # HELPERS
+#
+# One definition of each figure is used on every page and in every report
+# (the same as core/result_figures.py):
+#   Pass %            = passed ÷ appeared            (compartment NOT counted)
+#   Pass % incl. Comp = (passed + compartment) ÷ appeared
+#   P.I.              = N×W ÷ (grades awarded × 8) × 100, pooled over the
+#                       appeared candidates of the group
 # ═════════════════════════════════════════════════════════════════════════
+
+def _add_grade_points(stats, grades):
+    """Add one appeared candidate's subject grades to the pooled P.I. counts of a group."""
+    for g in grades:
+        g = str(g or '').strip().upper()
+        if g:                       # no grade awarded (e.g. UFM) → not an entry
+            stats['nxw'] += WEIGHTS.get(g, 0)
+            stats['pi_entries'] += 1
+
+
+def _pooled_pi(stats):
+    n = stats['pi_entries']
+    return round(stats['nxw'] / (n * 8) * 100, 2) if n else 0.0
+
+
+def _pct_of(n, d):
+    return round(n / d * 100, 2) if d else 0.0
+
 
 def _empty_gender_stats():
     return {
         'registered': 0, 'absent': 0, 'appeared': 0, 'passed': 0, 'comp': 0, 'fail': 0,
-        'pi_sum': 0.0, 'pass_percentage': 0.0, 'average_pi': 0.0, 'nxw': 0,
+        'pass_percentage': 0.0, 'pass_incl_comp_percentage': 0.0, 'average_pi': 0.0, 'nxw': 0, 'pi_entries': 0,
         'max_marks': 0, 'min_marks': 999, 'total_marks_sum': 0,
         'buckets': {'< 33': 0, '33-44.9': 0, '45-59.9': 0, '60-74.9': 0, '75-89.9': 0, '90-100': 0},
         'grades': {g: 0 for g in WEIGHTS},
-        'pi_calc_count': 0,
         'pct_sum': 0.0,
         'pct_count': 0,
     }
@@ -29,7 +53,7 @@ def _empty_gender_stats():
 def _init_stats():
     return {
         'registered': 0, 'absent': 0, 'appeared': 0, 'passed': 0, 'comp': 0, 'fail': 0,
-        'total_pi': 0.0, 'pi_count': 0, 'mean_pi': 0.0, 'pass_percentage': 0.0, 'nxw': 0,
+        'mean_pi': 0.0, 'pass_percentage': 0.0, 'pass_incl_comp_percentage': 0.0, 'nxw': 0, 'pi_entries': 0,
         'max_marks': 0, 'min_marks': 999, 'total_marks_sum': 0,
         'pct_sum': 0.0, 'pct_count': 0,
         'grades': {g: 0 for g in WEIGHTS},
@@ -40,16 +64,17 @@ def _init_stats():
 def _finalize(stats):
     app = stats['appeared']
     if app > 0:
-        pi_count = stats.get('pi_count', 0)
-        stats['mean_pi'] = round(stats.get('total_pi', 0) / pi_count, 2) if pi_count > 0 else 0.0
+        stats['mean_pi'] = _pooled_pi(stats)
         stats['average_pi'] = stats['mean_pi']
-        stats['pass_percentage'] = round((stats['passed'] / app) * 100, 2)
+        stats['pass_percentage'] = _pct_of(stats['passed'], app)
+        stats['pass_incl_comp_percentage'] = _pct_of(stats['passed'] + stats['comp'], app)
         if 'total_marks_sum' in stats:
             stats['avg_marks'] = round(stats['total_marks_sum'] / app, 2)
     else:
         stats['mean_pi'] = 0.0
         stats['average_pi'] = 0.0
         stats['pass_percentage'] = 0.0
+        stats['pass_incl_comp_percentage'] = 0.0
         stats['avg_marks'] = 0.0
     
     # Compute avg_pct from accumulated percentage data
@@ -87,7 +112,7 @@ def _gender_cat(gender):
     return 'Girls'
 
 
-def _update_groups(groups, flags, pi, student_grades, percentage):
+def _update_groups(groups, flags, student_grades, percentage):
     # Determine if this student has standard status for bucket allocation
     # UFM students should NOT get buckets (no valid marks)
     has_buckets = flags['is_pass'] or flags['is_comp'] or flags['is_fail']
@@ -97,17 +122,15 @@ def _update_groups(groups, flags, pi, student_grades, percentage):
         stats['appeared'] += 1
         if flags['is_pass']:
             stats['passed'] += 1
-            stats['pi_count'] += 1
         elif flags['is_comp']:
             stats['comp'] += 1
-            stats['pi_count'] += 1
         elif flags['is_fail']:
-            # Essential Repeat — stays in appeared, does NOT contribute to PI denominator
+            # Essential Repeat
             stats['fail'] += 1
         elif flags.get('is_ufm'):
-            # UFM: increments appeared and ER/Fail column, but NO pass/comp/pi_count/buckets
+            # UFM: increments appeared and ER/Fail column, but NO pass/comp/buckets
             stats['fail'] += 1
-        stats['total_pi'] += pi
+        _add_grade_points(stats, student_grades)
         for g in student_grades:
             g_u = str(g).upper().strip()
             if g_u in stats['grades']:
@@ -141,7 +164,7 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
         "school_name": school_name,
         "total_students": 0, "total_passed": 0, "total_comp": 0,
         "total_essential_repeat": 0, "total_fail": 0, "total_absent": 0,
-        "pass_percentage": 0.0, "average_pi": 0.0, "highest_pi": 0.0, "lowest_pi": 0.0,
+        "pass_percentage": 0.0, "pass_incl_comp_percentage": 0.0, "average_pi": 0.0, "highest_pi": 0.0, "lowest_pi": 0.0,
     }
     grade_counts = {g: 0 for g in WEIGHTS}
     if not students:
@@ -205,7 +228,7 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
                 continue
             
             st['appeared'] += 1
-            st['pi_sum'] += pi
+            _add_grade_points(st, [sub.get('grade') for sub in pi_subs])
             
             for sub in pi_subs:
                 g_u = str(sub.get('grade', '')).upper().strip()
@@ -213,13 +236,11 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
                     st['grades'][g_u] += 1
             
             if status == 'PASS':
-                st['pi_calc_count'] += 1
                 st['passed'] += 1
             elif status == 'COMP':
-                st['pi_calc_count'] += 1
                 st['comp'] += 1
             elif status == 'UFM':
-                # UFM counts as E.R. visually but gets no buckets/PI
+                # UFM counts as E.R. visually but gets no buckets
                 st['fail'] += 1
             else:
                 # Everything else → E.R.
@@ -242,32 +263,25 @@ def aggregate_kv_data(students, school_name="Unknown KV"):
                 st['pct_sum'] += perc
                 st['pct_count'] += 1
 
-    summary['total_students'] = len(students)
-    if students:
-        appeared_count = summary['total_passed'] + summary['total_comp'] + summary['total_essential_repeat']
-        summary['pass_percentage'] = round(((summary['total_passed'] + summary['total_comp']) / appeared_count * 100), 2) if appeared_count > 0 else 0.0
-    # PI calculation: only include students with valid PI (PASS/COMP)
-    valid_pi = [p for p in pi_values if p > 0]
-    if valid_pi:
-        summary['average_pi'] = round(sum(valid_pi) / len(valid_pi), 2)
-        summary['highest_pi'] = round(max(valid_pi), 2)
-        summary['lowest_pi'] = round(min(valid_pi), 2)
-
     for st in [boys, girls, total]:
-        # Legacy KVS logic calculates average PI per passed/comp student, or those with positive PI
-        if st['pi_calc_count'] > 0:
-            st['average_pi'] = round(st['pi_sum'] / st['pi_calc_count'], 2)
-        else:
-            st['average_pi'] = 0.0
-        
-        if st['appeared'] > 0:
-            st['pass_percentage'] = round((st['passed'] / st['appeared'] * 100), 2)
+        st['average_pi'] = _pooled_pi(st)
+        st['pass_percentage'] = _pct_of(st['passed'], st['appeared'])
+        st['pass_incl_comp_percentage'] = _pct_of(st['passed'] + st['comp'], st['appeared'])
 
         # Finalize percentage averages
         if st.get('pct_count', 0) > 0:
             st['avg_pct'] = round(st['pct_sum'] / st['pct_count'], 2)
         else:
             st['avg_pct'] = 0.0
+
+    # The school figures are the Total row's figures
+    summary['total_students'] = len(students)
+    for k in ('pass_percentage', 'pass_incl_comp_percentage', 'average_pi'):
+        summary[k] = total[k]
+    valid_pi = [p for p in pi_values if p > 0]
+    if valid_pi:
+        summary['highest_pi'] = round(max(valid_pi), 2)
+        summary['lowest_pi'] = round(min(valid_pi), 2)
 
     return {
         "school_summary": summary,
@@ -309,7 +323,6 @@ def aggregate_section_by_shift(students):
             groups.append(result[shift][sec]['Girls'])
 
         flags = _result_flags(s.get('result_status', ''))
-        pi = s.get('pi_value', 0)
         percentage = s.get('percentage', 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
 
@@ -319,7 +332,7 @@ def aggregate_section_by_shift(students):
             if flags['is_absent']:
                 st['absent'] += 1
 
-        _update_groups(groups, flags, pi, student_grades, percentage)
+        _update_groups(groups, flags, student_grades, percentage)
 
     for shift_num, sections in result.items():
         for sec_name, cats in sections.items():
@@ -344,7 +357,6 @@ def aggregate_section_data(students):
             groups.append(sections[sec]['Girls'])
 
         flags = _result_flags(s.get('result_status', ''))
-        pi = s.get('pi_value', 0)
         percentage = s.get('percentage', 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
 
@@ -354,7 +366,7 @@ def aggregate_section_data(students):
             if flags['is_absent']:
                 st['absent'] += 1
 
-        _update_groups(groups, flags, pi, student_grades, percentage)
+        _update_groups(groups, flags, student_grades, percentage)
 
     for sec, g in sections.items():
         for name, stats in g.items():
@@ -687,7 +699,6 @@ def aggregate_shift_data(students):
         cat = _gender_cat(s.get('gender', 'M'))
         groups = [shifts[shift][cat], shifts[shift]['Total']]
         flags = _result_flags(s.get('result_status', ''))
-        pi = float(s.get('pi_value', 0.0) or 0.0)
         student_grades = [sub.get('grade', '') for sub in s.get('pi_subjects', s.get('subjects', [])) if sub.get('grade')]
         percentage = s.get('percentage', 0.0)
         
@@ -697,7 +708,7 @@ def aggregate_shift_data(students):
             if flags['is_absent']:
                 st['absent'] += 1
                 
-        _update_groups(groups, flags, pi, student_grades, percentage)
+        _update_groups(groups, flags, student_grades, percentage)
 
     final = {}
     for shift_num, categories in shifts.items():
@@ -746,7 +757,6 @@ def aggregate_stream_wise(students):
         cat = _gender_cat(student.get('gender', 'M'))
         groups = [streams[stream][cat], streams[stream]['Total']]
         flags = _result_flags(student.get('result_status', ''))
-        pi = float(student.get('pi_value', 0.0) or 0.0)
         student_grades = [sub.get('grade', '') for sub in student.get('pi_subjects', student.get('subjects', [])) if sub.get('grade')]
         percentage = student.get('percentage', 0.0)
         
@@ -756,7 +766,7 @@ def aggregate_stream_wise(students):
             if flags['is_absent']:
                 st['absent'] += 1
                 
-        _update_groups(groups, flags, pi, student_grades, percentage)
+        _update_groups(groups, flags, student_grades, percentage)
 
     final = {}
     for stream_name, categories in streams.items():
@@ -861,12 +871,37 @@ def get_subject_failures(students, class_level="CLASS_X"):
 # 7. TOPPERS — Overall (Main 5 & Best 5)
 # ═════════════════════════════════════════════════════════════════════════
 
+def _ranked_toppers(scored, limit):
+    """
+    scored: [(total marks, student)] → the first `limit` students, plus everyone tied
+    with the last of them. Equal totals share a rank and the next rank is skipped
+    (1, 2, 2, 4). Candidates without marks (absent, UFM) are never listed.
+    """
+    scored = sorted((x for x in scored if x[0] > 0), key=lambda x: x[0], reverse=True)
+    if len(scored) > limit:
+        cutoff = scored[limit - 1][0]
+        scored = [x for x in scored if x[0] >= cutoff]
+    out, rank, prev = [], 0, None
+    for i, (total, s) in enumerate(scored, 1):
+        if total != prev:
+            rank, prev = i, total
+        out.append({
+            "rank": rank, "roll_no": s.get('roll_no'), "name": s.get('name'),
+            "section": s.get('section') or 'A', "total_marks": total,
+            "gender": s.get('gender', ''), "percentage": (total / 500) * 100,
+            "subjects": s.get('subjects', []),
+            "result_status": s.get('result_status', ''),
+            "stream": s.get('stream', ''),
+        })
+    return out
+
+
 def get_overall_toppers(students, limit=10):
     """
-    Returns a dict with two lists:
-      main_5  — Top students ranked by their total_marks (main 5 subjects score).
-      best_5  — Top students ranked by sum of their highest 5 subject marks.
-    Each entry includes a 'rank' field (1-based).
+    Returns a dict with two ranked lists (see _ranked_toppers; ties at the last
+    place are all included, so a list can be longer than `limit`):
+      main_5  — ranked by total_marks (main 5 subjects score).
+      best_5  — ranked by the sum of the highest 5 subject marks.
     """
 
     def _parse_marks(sub):
@@ -877,47 +912,10 @@ def get_overall_toppers(students, limit=10):
             return int(m)
         return 0
 
-    # ── Main 5: use student's total_marks field (sum of main 5 subjects) ──
-    main_enriched = []
-    for s in students:
-        tm = s.get('total_marks', 0) or 0
-        main_enriched.append((tm, s))
-    main_enriched.sort(key=lambda x: x[0], reverse=True)
-
-    main_5_results = []
-    for rank, (tm, s) in enumerate(main_enriched[:limit], 1):
-        pct = (tm / 500) * 100 if tm else 0.0
-        main_5_results.append({
-            "rank": rank, "roll_no": s.get('roll_no'), "name": s.get('name'),
-            "section": s.get('section') or 'A', "total_marks": tm,
-            "gender": s.get('gender', ''), "percentage": pct,
-            "subjects": s.get('subjects', []),
-            "result_status": s.get('result_status', ''),
-            "stream": s.get('stream', ''),
-        })
-
-    # ── Best 5: sum of highest 5 marks across all subjects ──
-    best_enriched = []
-    for s in students:
-        subs = s.get('subjects', [])
-        marks_list = sorted([_parse_marks(sub) for sub in subs], reverse=True)
-        best_total = sum(marks_list[:5])
-        best_enriched.append((best_total, s))
-    best_enriched.sort(key=lambda x: x[0], reverse=True)
-
-    best_5_results = []
-    for rank, (bt, s) in enumerate(best_enriched[:limit], 1):
-        pct = (bt / 500) * 100 if bt else 0.0
-        best_5_results.append({
-            "rank": rank, "roll_no": s.get('roll_no'), "name": s.get('name'),
-            "section": s.get('section') or 'A', "total_marks": bt,
-            "gender": s.get('gender', ''), "percentage": pct,
-            "subjects": s.get('subjects', []),
-            "result_status": s.get('result_status', ''),
-            "stream": s.get('stream', ''),
-        })
-
-    return {"main_5": main_5_results, "best_5": best_5_results}
+    main = [(s.get('total_marks', 0) or 0, s) for s in students]
+    best = [(sum(sorted((_parse_marks(sub) for sub in s.get('subjects', [])), reverse=True)[:5]), s)
+            for s in students]
+    return {"main_5": _ranked_toppers(main, limit), "best_5": _ranked_toppers(best, limit)}
 
 
 # ═════════════════════════════════════════════════════════════════════════

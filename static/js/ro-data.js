@@ -20,7 +20,7 @@
     var S = window.KVSStore, E = window.KVSEngine, R = window.KVSRegion, L = window.KVSLocal, esc = L.esc;
     var CLASS_LABEL = { CLASS_X: 'Class X', CLASS_XII: 'Class XII' };
     var data = { records: [], institutions: [], info: {}, two: {}, master: {}, corrupt: [], superseded: [] };
-    var otherRegion = {}, queue = [], waitingMaps = [], seq = 0, processing = false, editing = null;
+    var otherRegion = {}, queue = [], waitingMaps = [], seq = 0, processing = false, editing = null, announce = false;
 
     function $(id) { return document.getElementById(id); }
     function ay(y) { y = parseInt(y, 10); return isNaN(y) ? '' : (y - 1) + '-' + String(y).slice(-2); }
@@ -28,7 +28,7 @@
 
     function alertBox(msg, kind) {
         $('roAlert').innerHTML = '<div class="alert-custom ' + (kind === 'error' ? 'alert-error' : '') + ' mb-3" role="status"><i class="bi bi-' +
-            (kind === 'error' ? 'exclamation-triangle' : 'check-circle') + ' me-2"></i>' + msg + '</div>';
+            (kind === 'error' ? 'exclamation-triangle' : 'check-circle') + ' me-2"></i><span>' + msg + '</span></div>';
         $('roAlert').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
@@ -139,18 +139,45 @@
             queue.push(entry);
         });
         $('roQueueCard').hidden = !queue.length && !maps.length;
+        $('roAlert').innerHTML = '';
+        announce = files.length > maps.length;
         renderQueue();
+        if (announce) showQueue();      // the list is below the upload box: bring progress and result into view
         pump();
         maps.forEach(function (f) { readMapFile(f, null); });
+    }
+
+    function showQueue() { $('roQueueCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+    /* What happened to the added files and what to do next, above the list */
+    function renderNote(ready) {
+        function files(n) { return n + ' file' + (n === 1 ? '' : 's'); }
+        var total = queue.length, errs = queue.filter(function (q) { return q.status === 'error'; }).length;
+        var ok = queue.filter(function (q) { return q.status === 'ready'; }).length, waiting = allRows().length - ready, head;
+        $('qNote').hidden = !total;
+        $('qBar').hidden = !processing;
+        $('qNote').classList.toggle('alert-error', !processing && errs > 0 && !ok);
+        if (processing) {
+            head = 'Reading file ' + Math.min(ok + errs + 1, total) + ' of ' + total + '…';
+            $('qBar').firstElementChild.style.width = Math.round(100 * (ok + errs) / total) + '%';
+        } else {
+            head = (ok ? files(ok) + ' read successfully' : '') + (errs ? (ok ? ', ' : '') + files(errs) + ' could not be read (reason shown below)' : '') + '.';
+            if (ready) head += ' Not saved yet: click “Save ' + ready + ' ready”.';
+            if (waiting) head += ' ' + waiting + ' school' + (waiting === 1 ? ' needs' : 's need') + ' your attention below.';
+        }
+        $('qHead').textContent = head;
     }
 
     function pump() {
         if (processing) return;
         var next = queue.find(function (q) { return q.status === 'pending'; });
-        if (!next) { renderQueue(); return; }
+        if (!next) {
+            renderQueue();
+            if (announce) { announce = false; showQueue(); }
+            return;
+        }
         processing = true;
-        var done = queue.filter(function (q) { return q.status !== 'pending' && q.status !== 'processing'; }).length;
-        $('qProgress').textContent = 'Processing ' + (done + 1) + ' of ' + queue.length + ' file(s) on this device…';
+        $('qProgress').textContent = 'Files are read on this device. Nothing is uploaded.';
         next.status = 'processing';
         renderQueue();
         var maps = {};
@@ -316,6 +343,7 @@
         var twoRows = allRows().filter(function (r) { return r.shiftMode === 'two'; }).length;
         $('qMaps').disabled = !twoRows;
         $('qMaps').innerHTML = '<i class="bi bi-file-earmark-zip me-1"></i>Mapping files for two-shift schools' + (twoRows ? ' (' + twoRows + ')' : '');
+        renderNote(ready);
         if (!processing) $('qProgress').textContent = queueSummary();
     }
 
@@ -497,26 +525,19 @@
     });
 
     $('roBackup').addEventListener('click', function () {
-        S.makeBackup(scope, 'ro').then(function (b) {
-            if (!b.records.length) { alertBox('There is nothing to back up yet.', 'error'); return; }
-            L.saveBlob(new Blob([JSON.stringify(b)], { type: 'application/json' }),
-                'kvs-regional-data-' + ((cfg.region && cfg.region.code) || 'region') + '-' + new Date().toISOString().slice(0, 10) + '.json');
-            alertBox('Backup downloaded (KV-level aggregates and honours lists — keep it secure).');
-        });
+        window.KVSData.backup().then(function (what) {
+            if (what) alertBox('Full backup downloaded (KV-level aggregates, honours lists and your settings). Keep it secure.');
+            else alertBox('There is nothing to back up yet.', 'error');
+        }).catch(function (err) { alertBox(esc(err.message), 'error'); });
     });
     $('roRestore').addEventListener('change', function (e) {
         var f = e.target.files[0];
         e.target.value = '';
         if (!f) return;
-        f.text().then(function (txt) {
-            var obj;
-            try { obj = JSON.parse(txt); } catch (x) { throw new Error('The backup file is not valid JSON.'); }
-            var r = S.readBackup(scope, 'ro', obj);
-            if (r.errors.length) throw new Error(r.errors.slice(0, 5).join(' '));
-            var usable = r.records.filter(function (x) { return R.normalise(Object.assign({}, x)); });
-            if (!usable.length) throw new Error('The backup contains no datasets that can be identified by CBSE School Code.');
-            if (!confirm('Restore ' + usable.length + ' dataset(s)? Matching stored datasets are replaced.')) return null;
-            return S.putMany('ro_datasets', usable).then(function () { alertBox('Restored ' + usable.length + ' dataset(s).'); return loadAll(); });
+        window.KVSData.restore(f).then(function (msg) {
+            if (!msg) return null;
+            alertBox(esc(msg));
+            return loadAll();
         }).catch(function (err) { alertBox(esc(err.message), 'error'); });
     });
 

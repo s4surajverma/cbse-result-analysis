@@ -88,7 +88,7 @@ check(true, 'KV renamed for the reports (name from the file kept as reference)')
 await page.goto(BASE + '/ro?year=2026&class=CLASS_X');
 await page.waitForSelector('#rkTable', { state: 'attached', timeout: 120000 });
 check(await page.locator('#rkTable tbody tr').count() === 13, 'Regional Analysis ranks 13 units in 2026 (one school split into S1 / S2)');
-check((await page.textContent('#rkTable')).includes('REPORT B CANTT'), 'the edited KV name is used in the analysis');
+check((await page.textContent('#rkTable')).includes('Report B Cantt'), 'the edited KV name is used in the analysis');
 
 // --- Result Reports ---------------------------------------------------------------------
 await page.goto(BASE + '/ro/reports?year=2026&class=CLASS_X');
@@ -121,14 +121,46 @@ await page.click('[data-bs-target="#rpLetterhead"]');
 await page.fill('#lhAddress', 'Sigra, Varanasi – 221010');
 await page.click('#lhSave');
 const got = {};
-for (const which of ['tables', 'subject_XII', 'all']) {
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.click(`[data-dl="${which}"]`)]);
-  const fn = dl.suggestedFilename();
-  await dl.saveAs(path.join(OUT, fn));
-  got[which] = fn;
-  check(fs.statSync(path.join(OUT, fn)).size > 5000, `download ${which}: ${fn}`);
+async function save(which, fmt) {
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.click(`[data-dl="${which}"][data-fmt="${fmt}"]`)]);
+  const fn = dl.suggestedFilename(), file = path.join(OUT, fn);
+  await dl.saveAs(file);
+  const start = fs.readFileSync(file).subarray(0, 4).toString('latin1');
+  check(which === 'all' ? fn.endsWith('.zip') : fn.endsWith('.' + fmt) && start === (fmt === 'pdf' ? '%PDF' : 'PK\x03\x04'), `download ${which} ${fmt}: ${fn}`);
+  got[which + '.' + fmt] = fn;
+  return file;
 }
-check(got.all.endsWith('.zip') && got.tables.startsWith('C_2026_Consolidated'), 'report file names');
+const offered = await page.locator('#rpDownloads .dl-row').evaluateAll((rows) => rows.map((r) => [r.querySelectorAll('[data-dl]').length, r.querySelectorAll('[data-dl]:not(:disabled)').length]));
+check(offered.length === 17 && offered.every(([n, on]) => n === 2 && on === 2), 'all 17 reports are offered in Excel and PDF');
+for (const [which, fmt] of [['tables', 'xlsx'], ['tables', 'pdf'], ['subject_XII', 'pdf'], ['an:rk', 'pdf'], ['an:sb', 'xlsx'], ['hist', 'pdf']]) await save(which, fmt);
+check(got['tables.pdf'] === got['tables.xlsx'].replace('.xlsx', '.pdf') && got['tables.pdf'].startsWith('C_2026_Consolidated'), 'report file names');
+check(got['an:rk.pdf'].includes('Class_XII') && got['hist.pdf'].includes('XII'), 'Regional Analysis and comparison follow the chosen class');
+check((await page.textContent('#rpDlState')).includes('Downloaded ' + got['hist.pdf']), 'the page says which file was downloaded');
+// every table of the page has its own two buttons
+const sections = await page.locator('[data-rsec]').evaluateAll((b) => b.map((x) => x.getAttribute('data-rsec')).filter((x) => x !== 'kvs'));
+check((await Promise.all(sections.map((s) => page.locator(`[data-rpane="${s}"] [data-dl="sec:${s}"]`).count()))).every((n) => n === 2), 'every table has an Excel and a PDF button');
+await page.click('[data-rsec="st"]');
+await save('sec:st', 'pdf');
+await page.click('[data-rsec="sb"]');
+await page.locator('[data-rpane="sb"] .subj-open').first().click();
+await page.waitForSelector('#rpSubjectDetail table', { timeout: 60000 });
+const subject = await page.locator('#rpSubjectDetail [data-dl]').first().getAttribute('data-dl');
+await save(subject, 'xlsx');
+// everything together: 7 result reports, and for each class the analysis, each KV and the comparison of years
+const zip = await save('all', 'pdf');
+const listed = spawnSync('python', ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print("\\n".join(z.namelist()))', zip], { encoding: 'utf8' });
+const packed = listed.stdout.trim().split(/\r?\n/);
+check(packed.length === 13 && packed.every((n) => n.endsWith('.pdf')) && ['Result tables', 'Regional Analysis', 'Comparison of years'].every((d) => packed.some((n) => n.startsWith(d + '/'))),
+  'all reports together: 13 PDF files in three folders', listed.stderr || packed);
+// a year with one class only and no earlier year: what cannot be made says why
+await page.selectOption('#rpYear', '2024');
+await page.waitForFunction(() => /No Class XII data for 2023-24/.test(document.getElementById('rpDownloads').textContent), null, { timeout: 120000 });
+check(await page.locator('[data-dl="subject_XII"]:disabled').count() === 2 && await page.locator('[data-dl="subject_X"]:not(:disabled)').count() === 2, 'reports without data are switched off, with the reason');
+check((await page.textContent('#rpDownloads')).includes('Needs two or more years of Class X results') && await page.locator('[data-dl="hist"]:disabled').count() === 2, 'the comparison needs two years');
+await page.setViewportSize({ width: 390, height: 800 });
+await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth, null, { timeout: 5000 }).catch(() => {});
+check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the download list fits a phone screen');
+await page.setViewportSize({ width: 1400, height: 900 });
 
 // --- regional Historical Comparison -------------------------------------------------------
 await page.goto(BASE + '/ro/history');
@@ -143,9 +175,12 @@ check(await page.locator('#rhKvTable tbody tr').count() === 14, 'KV-wise trends 
 await page.fill('#rhSearch', 'report c');
 check(await page.locator('#rhKvTable tbody tr:not([hidden])').count() === 1, 'KV search filters rows');
 await shot(page, 'ro_history_kv');
-const [hdl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#rhExport')]);
-await hdl.saveAs(path.join(OUT, hdl.suggestedFilename()));
-check(hdl.suggestedFilename().startsWith('RO_') && hdl.suggestedFilename().endsWith('.xlsx'), 'regional history Excel: ' + hdl.suggestedFilename());
+for (const fmt of ['xlsx', 'pdf']) {
+  const [hdl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click(`[data-rh-export="${fmt}"]`)]);
+  await hdl.saveAs(path.join(OUT, hdl.suggestedFilename()));
+  check(hdl.suggestedFilename().startsWith('RO_') && hdl.suggestedFilename().endsWith('.' + fmt), 'regional history: ' + hdl.suggestedFilename());
+  await page.waitForSelector('[data-rh-export="pdf"]:not(:disabled)');
+}
 
 assertNoLeak(net);
 check(net.errors.length === 0, 'no console errors', net.errors.slice(0, 5));
@@ -153,8 +188,11 @@ await ctx.close();
 
 // --- KV Historical Comparison ----------------------------------------------------------------
 console.log('\nHistorical Comparison (KV)');
-const REAL = path.join(HERE, '..', '..', 'TEST_SAMPLE_FILES', 'five_years_data_of_one_kv');
-const useReal = fs.existsSync(REAL);
+// Five years of one KV; found by its files, whatever the folder is called
+const SAMPLES = path.join(HERE, '..', '..', 'TEST_SAMPLE_FILES');
+const REAL = (fs.existsSync(SAMPLES) ? fs.readdirSync(SAMPLES) : []).map((d) => path.join(SAMPLES, d))
+  .find((d) => fs.existsSync(path.join(d, '69081 (2023-24).TXT')));
+const useReal = !!REAL;
 const kvFiles = useReal ? fs.readdirSync(REAL).sort().map((f) => path.join(REAL, f))
   : [2022, 2023, 2024, 2025, 2026].map((y) => path.join(FILES, `CLASS_X_${y}.txt`));
 const kvCode = useReal ? '69081' : '99001';
@@ -201,9 +239,15 @@ await kp.click('[data-hsec="sb"]');
 await kp.locator('tr.subject-row').first().click();
 check(await kp.locator('[data-drillpane]:not([hidden])').count() === 1, 'subject drill-down opens');
 await shot(kp, 'kv_history_drill');
-const [kdl] = await Promise.all([kp.waitForEvent('download', { timeout: 120000 }), kp.click('#hcExport')]);
+const [kdl] = await Promise.all([kp.waitForEvent('download', { timeout: 120000 }), kp.click('[data-hc-export="xlsx"]')]);
 await kdl.saveAs(path.join(OUT, kdl.suggestedFilename()));
-check(kdl.suggestedFilename().startsWith('Historical_Comparison_'), 'KV history Excel: ' + kdl.suggestedFilename());
+check(/^Historical_Comparison_.*\.xlsx$/.test(kdl.suggestedFilename()), 'KV history Excel: ' + kdl.suggestedFilename());
+await kp.waitForSelector('[data-hc-export="pdf"]:not(:disabled)');
+const [kpdf] = await Promise.all([kp.waitForEvent('download', { timeout: 120000 }), kp.click('[data-hc-export="pdf"]')]);
+const kpdfFile = path.join(OUT, kpdf.suggestedFilename());
+await kpdf.saveAs(kpdfFile);
+check(/^Historical_Comparison_.*\.pdf$/.test(kpdfFile.split(/[\\/]/).pop()) && fs.readFileSync(kpdfFile).subarray(0, 5).toString() === '%PDF-', 'KV history PDF: ' + kpdf.suggestedFilename());
+await kp.waitForFunction((n) => document.getElementById('hcHint').textContent.includes(n), kpdf.suggestedFilename());
 assertNoLeak(k.net, useReal ? ['BABHANDI'] : []);
 check(k.net.errors.length === 0, 'no console errors (KV)', k.net.errors.slice(0, 5));
 await k.ctx.close();

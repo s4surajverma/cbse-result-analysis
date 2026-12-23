@@ -154,7 +154,8 @@ def generate_teacher_template(file_path):
     except Exception as e:
         return False, str(e)
 
-def generate_mapping_template(file_path, class_level, subjects, sections):
+def generate_mapping_template(file_path, class_level, subjects, classes):
+    """classes: ordered [(shift, section)] — one row each."""
     try:
         wb = openpyxl.Workbook()
         ws = wb.active
@@ -163,7 +164,7 @@ def generate_mapping_template(file_path, class_level, subjects, sections):
         ws['A1'] = f"Subject-Teacher Mapping for {class_level}"
         ws['A1'].font = Font(bold=True, size=14)
         
-        instruction_text = "Instructions: For each Section and Shift, enter the Teacher's Employee Code or Name or Combination of Emp Code and Name or Name and Designation under the respective subject column."
+        instruction_text = "Instructions: For each Section and Shift, enter the Teacher's Employee Code or Name or Combination of Emp Code and Name or Name and Designation under the respective subject column. If two teachers share a section, write both names separated by a semicolon (;)."
         ws['A2'] = instruction_text
         ws['A2'].font = Font(italic=True, color="555555")
         # Estimate number of columns, at least span 5 to ensure it fits well
@@ -188,13 +189,10 @@ def generate_mapping_template(file_path, class_level, subjects, sections):
             col_idx += 1
             
         row_idx = 4
-        shifts = [1, 2]
-        
-        for shift in shifts:
-            for sec in sections:
-                ws.cell(row=row_idx, column=1, value=sec)
-                ws.cell(row=row_idx, column=2, value=shift)
-                row_idx += 1
+        for shift, sec in classes:
+            ws.cell(row=row_idx, column=1, value=sec)
+            ws.cell(row=row_idx, column=2, value=shift)
+            row_idx += 1
                 
         wb.save(file_path)
         return True, "Mapping template generated."

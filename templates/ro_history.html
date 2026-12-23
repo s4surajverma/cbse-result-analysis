@@ -41,7 +41,11 @@
             <input class="form-check-input" type="checkbox" role="switch" id="rhGroup">
             <label class="form-check-label small" for="rhGroup">Group related subjects (code changes such as English 184 → 101)</label>
         </div>
-        <button class="btn btn-outline-custom btn-sm ms-auto" id="rhExport" disabled><i class="bi bi-file-earmark-excel me-1"></i>Download Excel report</button>
+        <div class="d-flex align-items-center gap-2 ms-auto"><span class="small text-muted">Download report</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Download report">
+                <button type="button" class="btn btn-outline-custom btn-sm" data-rh-export="xlsx" disabled><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+                <button type="button" class="btn btn-outline-custom btn-sm" data-rh-export="pdf" disabled><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+            </div></div>
     </div>
     <div class="small mt-2" id="rhHint"></div>
 </section>

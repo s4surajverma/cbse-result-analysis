@@ -79,19 +79,16 @@ def test_profile_matches_existing_kv_analysis(cls, fmt):
     s = kv["school_summary"]
     t = p["totals"]
     # definitions: PI pooled over main-5 grades (N×W ÷ (grades × 8)), pass % = passed ÷ appeared;
-    # the KV Summary's "pass % incl. comp" is kept alongside
+    # the same definitions as the KV Summary page
     W = {"A1": 8, "A2": 7, "B1": 6, "B2": 5, "C1": 4, "C2": 3, "D1": 2, "D2": 1, "E": 0}
     g = p["overall"]["T"]["grades"]
     assert t["pi"] == round(sum(W[k] * v for k, v in g.items()) * 100 / (sum(g.values()) * 8), 2)
-    # equal to the KV Summary's average of student PIs whenever every candidate has five main-subject grades
-    graded = [x for x in calc if any(str(sub.get("grade", "")).strip() for sub in x["pi_subjects"])]
-    if all(len(x["pi_subjects"]) == 5 for x in graded):
-        assert t["pi"] == s["average_pi"]
+    assert t["pi"] == s["average_pi"]
     assert t["pass_pct"] == round(t["passed"] * 100 / t["appeared"], 2)
-    assert t["pass_incl_comp_pct"] == s["pass_percentage"]
+    assert t["pass_pct"] == s["pass_percentage"]
+    assert t["pass_incl_comp_pct"] == s["pass_incl_comp_percentage"]
     assert (t["passed"], t["comp"], t["er"], t["absent"]) == (s["total_passed"], s["total_comp"], s["total_essential_repeat"], s["total_absent"])
     assert sum(p["overall"]["T"]["bands"].values()) == t["passed"]
-    assert round(t["pi_pos_sum"] / t["pi_pos_count"], 2) == s["average_pi"]
     subj = aggregate_subject_wise(calc, cls)
     for code, sp in p["subjects"].items():
         tt = subj[code]["gender_breakdown"]["Total"]
@@ -268,7 +265,7 @@ def test_year_summary_matches_kv_summary():
     s = historical.summarize_year(d["students"], "CLASS_X", d)
     kv = aggregate_kv_data(calculate_batch_pi([dict(x) for x in d["students"]], "CLASS_X", "main_5"))
     ks = kv["school_summary"]
-    assert s["pi"] == ks["average_pi"] and s["pass_incl_comp_pct"] == ks["pass_percentage"]
+    assert s["pi"] == ks["average_pi"] and s["pass_incl_comp_pct"] == ks["pass_incl_comp_percentage"]
     assert s["pass_pct"] == round(ks["total_passed"] * 100 / s["appeared"], 2)
 
 

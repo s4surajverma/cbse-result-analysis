@@ -6,21 +6,22 @@
 {% set _ud = workspace_data or {} %}
 
 {# Per-class counts straight from the parsed gazette (no recalculation of PI etc.) #}
-{% set st = namespace(x_total=0, x_pass=0, x_comp=0, x_boys=0, x_girls=0, xii_total=0, xii_pass=0, xii_comp=0, xii_boys=0, xii_girls=0) %}
+{% set st = namespace(x_abs=0, xii_abs=0, x_total=0, x_pass=0, x_comp=0, x_boys=0, x_girls=0, xii_total=0, xii_pass=0, xii_comp=0, xii_boys=0, xii_girls=0) %}
 {% for s in _ud.get('CLASS_X', []) %}
     {% set rs = (s.result_status or '')|upper %}
     {% set st.x_total = st.x_total + 1 %}
-    {% if rs == 'PASS' %}{% set st.x_pass = st.x_pass + 1 %}{% elif 'COMP' in rs %}{% set st.x_comp = st.x_comp + 1 %}{% endif %}
+    {% if rs == 'PASS' %}{% set st.x_pass = st.x_pass + 1 %}{% elif 'COMP' in rs %}{% set st.x_comp = st.x_comp + 1 %}{% elif rs in ('ABSENT', 'AB', 'ABST') %}{% set st.x_abs = st.x_abs + 1 %}{% endif %}
     {% if s.gender == 'M' %}{% set st.x_boys = st.x_boys + 1 %}{% elif s.gender == 'F' %}{% set st.x_girls = st.x_girls + 1 %}{% endif %}
 {% endfor %}
 {% for s in _ud.get('CLASS_XII', []) %}
     {% set rs = (s.result_status or '')|upper %}
     {% set st.xii_total = st.xii_total + 1 %}
-    {% if rs == 'PASS' %}{% set st.xii_pass = st.xii_pass + 1 %}{% elif 'COMP' in rs %}{% set st.xii_comp = st.xii_comp + 1 %}{% endif %}
+    {% if rs == 'PASS' %}{% set st.xii_pass = st.xii_pass + 1 %}{% elif 'COMP' in rs %}{% set st.xii_comp = st.xii_comp + 1 %}{% elif rs in ('ABSENT', 'AB', 'ABST') %}{% set st.xii_abs = st.xii_abs + 1 %}{% endif %}
     {% if s.gender == 'M' %}{% set st.xii_boys = st.xii_boys + 1 %}{% elif s.gender == 'F' %}{% set st.xii_girls = st.xii_girls + 1 %}{% endif %}
 {% endfor %}
 {% set all_total = st.x_total + st.xii_total %}
 {% set all_pass = st.x_pass + st.xii_pass %}
+{% set all_app = all_total - st.x_abs - st.xii_abs %}
 {% set all_girls = st.x_girls + st.xii_girls %}
 {% set primary_cls = 'CLASS_X' if has_x else ('CLASS_XII' if has_xii else None) %}
 
@@ -84,7 +85,7 @@
             <div class="mc-body">
                 <div class="mc-value">{{ all_pass if all_total else '—' }}</div>
                 <div class="mc-label">Passed</div>
-                <div class="mc-meta">{% if all_total %}<span class="up">{{ '%.1f'|format(all_pass * 100 / all_total) }}%</span> of registered students{% else %}Awaiting results{% endif %}</div>
+                <div class="mc-meta">{% if all_total %}<span class="up">{{ (all_pass * 100 / all_app)|round(2)|format_number if all_app else 0 }}%</span> of appeared students{% else %}Awaiting results{% endif %}</div>
             </div>
         </div>
     </div>
@@ -120,12 +121,12 @@
             </div>
             {% if all_total %}
             <div class="class-split mb-3">
-                {% for cls, label, total, passed, comp in [('CLASS_X', 'Class X', st.x_total, st.x_pass, st.x_comp), ('CLASS_XII', 'Class XII', st.xii_total, st.xii_pass, st.xii_comp)] %}
+                {% for cls, label, total, passed, comp, absent in [('CLASS_X', 'Class X', st.x_total, st.x_pass, st.x_comp, st.x_abs), ('CLASS_XII', 'Class XII', st.xii_total, st.xii_pass, st.xii_comp, st.xii_abs)] %}
                 {% if total %}
-                {% set pct = passed * 100 / total %}
+                {% set pct = passed * 100 / (total - absent) if total > absent else 0 %}
                 <a class="class-block text-reset" href="/analysis/{{ cls }}">
                     <div class="cb-head"><span class="cb-name">{{ label }}</span><span class="status-pill ok">Loaded</span></div>
-                    <div class="d-flex align-items-baseline justify-content-between mb-2"><span class="text-muted small">Pass rate</span><span class="cb-pct">{{ '%.1f'|format(pct) }}%</span></div>
+                    <div class="d-flex align-items-baseline justify-content-between mb-2"><span class="text-muted small">Pass %</span><span class="cb-pct">{{ pct|round(2)|format_number }}%</span></div>
                     <div class="meter"><span class="green" style="width:{{ pct }}%"></span></div>
                     <div class="cb-stats">
                         <span><b>{{ total }}</b>Students</span>
@@ -166,7 +167,7 @@
                 <a class="qa-tile qa-purple" href="/analysis/CLASS_X"><i class="bi bi-mortarboard"></i><span>Class X Analysis{% if not has_x %}<small>Not loaded</small>{% endif %}</span></a>
                 <a class="qa-tile qa-green" href="/analysis/CLASS_XII"><i class="bi bi-mortarboard-fill"></i><span>Class XII Analysis{% if not has_xii %}<small>Not loaded</small>{% endif %}</span></a>
                 <a class="qa-tile qa-orange" href="/advanced-analysis"><i class="bi bi-database-gear"></i>Advanced Analysis</a>
-                <a class="qa-tile qa-indigo" href="/export"><i class="bi bi-file-earmark-excel"></i>Export Reports</a>
+                <a class="qa-tile qa-indigo" href="/export"><i class="bi bi-file-earmark-arrow-down"></i>Export Reports</a>
                 {% if primary_cls %}
                 {% set p = '/analysis/' ~ primary_cls %}
                 {% set plabel = 'Class X' if primary_cls == 'CLASS_X' else 'Class XII' %}
@@ -216,7 +217,7 @@
                 <a class="list-row" href="/advanced-analysis"><span class="icon-tile sm tile-purple"><i class="bi bi-2-circle"></i></span>
                     <div class="lr-body"><div class="lr-title">Map students &amp; teachers</div><div class="lr-sub">Unlock section, shift and teacher-wise analysis</div></div><span class="lr-meta">Optional</span></a>
                 <a class="list-row" href="/export"><span class="icon-tile sm tile-teal"><i class="bi bi-3-circle"></i></span>
-                    <div class="lr-body"><div class="lr-title">Analyse &amp; export</div><div class="lr-sub">Explore dashboards and download Excel reports</div></div><span class="lr-meta">Reports</span></a>
+                    <div class="lr-body"><div class="lr-title">Analyse &amp; export</div><div class="lr-sub">Explore dashboards and download Excel or PDF reports</div></div><span class="lr-meta">Reports</span></a>
             </div>
             {% endif %}
         </section>

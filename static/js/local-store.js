@@ -351,43 +351,133 @@
     // -------------------------------------------------------- backup/restore
     var BACKUP_FORMAT = 'kvs-result-analyser-backup';
 
+    /*
+     * Everything stored for one user. kind: 'guest' (single-year data only), 'kv' (single-year data and
+     * Results Library) or 'ro' (regional datasets). Damaged records are left out.
+     */
+    var RECORDS = { kv: 'kv_years', ro: 'ro_datasets' };
+
+    function scopeSettings(scope) {
+        var out = [], range = IDBKeyRange.bound(scope + '|', scope + '|\uffff');
+        return tx(['settings'], 'readonly', function (t) {
+            reqP(t.objectStore('settings').getAll(range)).then(function (v) { out = v || []; });
+        }).then(function () { return out; });
+    }
+
+    function readAll(scope, kind) {
+        var lister = kind === 'kv' ? listKvYears : kind === 'ro' ? listRoDatasets : null;
+        return Promise.all([kind === 'ro' ? null : getWorkspace(scope), lister ? lister(scope) : { valid: [] }, scopeSettings(scope)])
+            .then(function (r) {
+                var settings = {};
+                r[2].forEach(function (s) {
+                    var k = s.key.slice(scope.length + 1);
+                    if (k !== 'last_backup') settings[k] = s.value;
+                });
+                var ws = r[0] && !r[0].corrupt && Object.keys(r[0].data).length ? r[0].data : null;
+                var damaged = (r[0] && r[0].corrupt ? 1 : 0) + (r[1].corrupt || []).length;
+                return { workspace: ws, records: r[1].valid, settings: settings, damaged: damaged };
+            });
+    }
+
     function makeBackup(scope, kind) {
-        var lister = kind === 'kv' ? listKvYears : listRoDatasets;
-        return lister(scope).then(function (res) {
+        return readAll(scope, kind).then(function (all) {
             return {
                 format: BACKUP_FORMAT, kind: kind, schema: SCHEMA, created_at: nowIso(),
-                records: res.valid.map(function (r) {
+                records: all.records.map(function (r) {
                     var c = Object.assign({}, r);
                     delete c.scope; delete c.id;
                     return c;
-                })
+                }),
+                workspace: all.workspace, settings: all.settings
             };
         });
     }
 
-    /* Validate a backup for the given scope; returns {records, errors}. Does not write. */
+    /* Names, sections and other text from a file never need angle brackets; dropping them keeps markup out of the pages. */
+    function plain(v) {
+        if (typeof v === 'string') return v.replace(/[<>]/g, '');
+        if (Array.isArray(v)) return v.map(plain);
+        if (v && typeof v === 'object') {
+            var o = {};
+            Object.keys(v).forEach(function (k) { o[k] = plain(v[k]); });
+            return o;
+        }
+        return v;
+    }
+
+    function checkRestoredWorkspace(d) {
+        var why = checkWorkspace({ data: d });
+        if (why) return why;
+        function objects(list) { return list.every(function (x) { return x && typeof x === 'object' && !Array.isArray(x); }); }
+        for (var i = 0; i < CLASSES.length; i++) {
+            var c = d[CLASSES[i]];
+            if (c && !(objects(c) && c.every(function (s) { return s.roll_no != null && Array.isArray(s.subjects); }))) return CLASSES[i] + ' records are incomplete';
+        }
+        if (d.students && !objects(Object.keys(d.students).map(function (k) { return d.students[k]; }))) return 'student master is malformed';
+        if (d.teachers && (typeof d.teachers !== 'object' || Array.isArray(d.teachers))) return 'teacher list is malformed';
+        if (d.mappings && !objects(d.mappings)) return 'mapping list is malformed';
+        return null;
+    }
+
+    /*
+     * Validate a backup for the given user; returns {workspace, records, settings, notes, errors}. Does not write.
+     * Backups made before version 2.0 was complete hold only the library or regional records. A guest's backup can be
+     * restored into a KV account and a KV's single-year data by a guest.
+     */
     function readBackup(scope, kind, obj) {
-        var errors = [];
-        if (!obj || obj.format !== BACKUP_FORMAT) return { records: [], errors: ['This is not a KVS Result Analyser backup file.'] };
-        if (obj.kind !== kind) return { records: [], errors: ['This backup belongs to a different account type (' + obj.kind + ').'] };
-        if (obj.schema !== SCHEMA) return { records: [], errors: ['Unsupported backup version.'] };
+        var out = { workspace: null, records: [], settings: {}, notes: [], errors: [], created_at: obj && obj.created_at };
+        function fail(why) { out.errors.push(why); return out; }
+        if (!obj || obj.format !== BACKUP_FORMAT) return fail('This is not a KVS Result Analyser backup file.');
+        if (obj.schema !== SCHEMA) return fail('Unsupported backup version.');
+        if (obj.kind !== kind && (obj.kind === 'ro' || kind === 'ro')) {
+            return fail('This backup belongs to a different account type (' + obj.kind + ').');
+        }
+        if (obj.workspace) {
+            var why = checkRestoredWorkspace(obj.workspace);
+            if (why) fail('Single-year data: ' + why);
+            else out.workspace = plain(obj.workspace);
+        }
+        var recs = Array.isArray(obj.records) ? obj.records : [];
+        if (kind === 'guest') {
+            if (recs.length) out.notes.push('The Results Library in this backup is left out: log in to your KV account to restore it.');
+            return out;
+        }
         var checker = kind === 'kv' ? checkKvYear : checkRoDataset;
-        var records = [];
-        (obj.records || []).forEach(function (r, i) {
+        recs.forEach(function (r, i) {
             var rec = Object.assign({}, r, { scope: scope });
             rec.id = kind === 'kv' ? kvYearId(scope, rec.exam_year, rec.class_level)
                 : roDatasetId(scope, rec.exam_year, rec.class_level, rec.kv && rec.kv.id);
-            var why = checker(rec);
-            if (why) errors.push('Record ' + (i + 1) + ': ' + why);
-            else records.push(rec);
+            var bad = checker(rec);
+            if (bad) out.errors.push('Record ' + (i + 1) + ': ' + bad);
+            else {
+                if (kind === 'kv') rec.students = plain(rec.students);
+                out.records.push(rec);
+            }
         });
-        return { records: records, errors: errors };
+        if (obj.kind === kind && obj.settings && typeof obj.settings === 'object') out.settings = plain(obj.settings);
+        return out;
     }
 
-    function putMany(store, recs) {
-        return tx([store], 'readwrite', function (t) {
-            var st = t.objectStore(store);
-            recs.forEach(function (r) { st.put(r); });
+    /* Write a validated backup: all of it or nothing. */
+    function restoreAll(scope, kind, b) {
+        return tx(['workspaces', 'render_cache', 'kv_years', 'ro_datasets', 'settings'], 'readwrite', function (t) {
+            if (RECORDS[kind]) b.records.forEach(function (r) { t.objectStore(RECORDS[kind]).put(r); });
+            Object.keys(b.settings).forEach(function (k) { t.objectStore('settings').put({ key: scope + '|' + k, value: b.settings[k] }); });
+            if (!b.workspace) return null;
+            var st = t.objectStore('workspaces');
+            return reqP(st.get(scope)).then(function (old) {
+                st.put({ scope: scope, version: ((old && old.version) || 0) + 1, data: b.workspace, updated_at: nowIso() });
+                deleteByScopeIn(t, 'render_cache', scope);
+            });
+        });
+    }
+
+    /* Delete everything stored for one user, damaged records included. */
+    function removeAll(scope) {
+        return tx(['workspaces', 'render_cache', 'kv_years', 'ro_datasets', 'settings'], 'readwrite', function (t) {
+            t.objectStore('workspaces').delete(scope);
+            ['render_cache', 'kv_years', 'ro_datasets'].forEach(function (s) { deleteByScopeIn(t, s, scope); });
+            t.objectStore('settings').delete(IDBKeyRange.bound(scope + '|', scope + '|\uffff'));
         });
     }
 
@@ -397,10 +487,11 @@
         getCached: getCached, putCached: putCached,
         kvYearId: kvYearId, listKvYears: listKvYears, putKvYear: putKvYear, deleteKvYear: deleteKvYear,
         roDatasetId: roDatasetId, listRoDatasets: listRoDatasets, putRoDatasets: putRoDatasets,
-        deleteRoDatasets: deleteRoDatasets, deleteRaw: deleteRaw, putMany: putMany,
+        deleteRoDatasets: deleteRoDatasets, deleteRaw: deleteRaw,
         getSetting: getSetting, setSetting: setSetting, misreadStudents: misreadStudents,
         estimate: estimate, persist: persist, isPersisted: isPersisted, formatBytes: formatBytes,
         hashBytes: hashBytes, makeBackup: makeBackup, readBackup: readBackup,
+        readAll: readAll, restoreAll: restoreAll, removeAll: removeAll,
         checkKvYear: checkKvYear, checkRoDataset: checkRoDataset
     };
 })();

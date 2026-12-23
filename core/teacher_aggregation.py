@@ -143,6 +143,33 @@ def _gender_targets(block, gender):
     return targets
 
 
+def teachers_by_class(mappings, class_level):
+    """
+    {(section, shift, subject_code): [teacher_id, …]} for one class.
+
+    A section/subject can be shared by several teachers. The files do not say which
+    student was taught by whom, so the full section is counted for each of them.
+    """
+    out = {}
+    for m in mappings or []:
+        if m.get("class_level") != class_level:
+            continue
+        key = (str(m.get("section") or "A").strip().upper(), m.get("shift") or 1, str(m.get("subject_code") or ""))
+        ids = out.setdefault(key, [])
+        if m.get("teacher_id") not in ids:
+            ids.append(m.get("teacher_id"))
+    return out
+
+
+def shared_classes(mappings, teachers, class_level):
+    """Section/subject combinations mapped to more than one teacher (shown as a notice)."""
+    return [{"section": sec, "shift": shift, "subject_code": code,
+             "subject": get_subject_name(class_level, code) or code,
+             "teachers": [(teachers.get(t) or {}).get("name") or f"Unknown ({t})" for t in ids]}
+            for (sec, shift, code), ids in sorted(teachers_by_class(mappings, class_level).items(), key=str)
+            if len(ids) > 1]
+
+
 def aggregate_teacher_data(students_data, class_level, session_mappings, session_teachers):
     """
     Aggregate student results into per-teacher statistics.
@@ -153,12 +180,7 @@ def aggregate_teacher_data(students_data, class_level, session_mappings, session
     if not students_data:
         return {}
 
-    # Build mapping dict: (section, shift, subject_code) -> teacher_id
-    mapping_dict = {}
-    for m in session_mappings:
-        if m.get("class_level") == class_level:
-            key = (m.get("section", ""), m.get("shift") or 1, m.get("subject_code", ""))
-            mapping_dict[key] = m.get("teacher_id")
+    mapping_dict = teachers_by_class(session_mappings, class_level)
 
     if not mapping_dict:
         return {}
@@ -203,23 +225,18 @@ def aggregate_teacher_data(students_data, class_level, session_mappings, session
             sub_code = str(sub.get("subject_code", ""))
             grade    = str(sub.get("grade", "")).strip()
             marks    = sub.get("marks", 0)
-            tid      = mapping_dict.get((section, shift, sub_code))
-            if not tid:
-                continue  # Skip unmapped subjects
-
-            _ensure_teacher(tid)
             sub_name = sub.get("subject_name", "") or get_subject_name(class_level, sub_code)
-            _ensure_subject(tid, sub_code, sub_name)
-            _ensure_section(tid, section)
 
-            # Pass result_status so absent students are handled correctly
-            for t in _gender_targets(teacher_data[tid]["overall"], gender):
-                _update_stats(t, grade, marks, result_status)
-            sub_block = teacher_data[tid]["subjects"][sub_code]
-            for t in _gender_targets(sub_block, gender):
-                _update_stats(t, grade, marks, result_status)
-            for t in _gender_targets(teacher_data[tid]["sections"][section], gender):
-                _update_stats(t, grade, marks, result_status)
+            for tid in mapping_dict.get((section, shift, sub_code), ()):  # unmapped subjects are skipped
+                _ensure_teacher(tid)
+                _ensure_subject(tid, sub_code, sub_name)
+                _ensure_section(tid, section)
+
+                # Pass result_status so absent students are handled correctly
+                for block in (teacher_data[tid]["overall"], teacher_data[tid]["subjects"][sub_code],
+                              teacher_data[tid]["sections"][section]):
+                    for t in _gender_targets(block, gender):
+                        _update_stats(t, grade, marks, result_status)
 
     # Finalize all stat blocks
     for tid, tdata in teacher_data.items():

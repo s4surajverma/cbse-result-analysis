@@ -4,11 +4,11 @@ and the historical comparisons (KV and Regional Office).
 """
 import base64
 import copy
+import glob
 import io
 import json
 import os
 import re
-import zipfile
 
 import openpyxl
 import pytest
@@ -21,7 +21,8 @@ from core.parser import parse_cbse_file_content
 from tests.fixtures.gazette_factory import NAME_MARKER, make_gazette, region_schools
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SAMPLE_KV = os.path.join(ROOT, "TEST_SAMPLE_FILES", "five_years_data_of_one_kv")
+# Five years of one KV; found by its files, whatever the folder is called
+SAMPLE_KV = next((os.path.dirname(p) for p in glob.glob(os.path.join(ROOT, "TEST_SAMPLE_FILES", "*", "69081 (2023-24).TXT"))), "")
 
 # The application must never present itself or its reports as official KVS software / formats.
 BANNED = re.compile(r"official|proforma|kvs[- ]?format|\bHQ\b|generated through", re.I)
@@ -154,12 +155,11 @@ def _overlaps(ws):
 
 def test_excel_report_set(region):
     rep = dict(region["rep"], letterhead=dict(region["rep"]["letterhead"], address="Test Address"))
-    name, data = ro_excel.report_files(rep, "all")
-    z = zipfile.ZipFile(io.BytesIO(data))
-    names = z.namelist()
-    assert name.endswith(".zip") and [n[0] for n in names] == list("ABCDEFG")
+    files = dict(ro_excel.report_files(rep, which) for which in ro_excel.REPORTS)
+    names = list(files)
+    assert [n[0] for n in names] == list("ABCDEFG")
     for n in names:
-        wb = openpyxl.load_workbook(io.BytesIO(z.read(n)))
+        wb = openpyxl.load_workbook(io.BytesIO(files[n]))
         for ws in wb.worksheets:
             assert _overlaps(ws) == 0, (n, ws.title)
             for row in ws.iter_rows(values_only=True):
@@ -167,7 +167,7 @@ def test_excel_report_set(region):
                     if isinstance(v, str):
                         assert_neutral(v, f"{n} / {ws.title}")
             assert_neutral(ws.title, n)
-    tables = openpyxl.load_workbook(io.BytesIO(z.read(names[2])))
+    tables = openpyxl.load_workbook(io.BytesIO(files[names[2]]))
     for sheet in ("Index", "10 A", "10 L", "10 M", "12 A1", "12 E1", "12 N"):
         assert sheet in tables.sheetnames
     ws = tables["10 A"]
@@ -180,7 +180,7 @@ def test_excel_report_set(region):
     region_tot = [r for r in ws.iter_rows(values_only=True) if r[4] == "Tot"][-1]      # last B/G/Tot group = region
     assert region_tot[5] == tot["appeared"] and region_tot[9] == tot["pass_pct"] and region_tot[15] == tot["pi"]
     # the overview sheet holds both classes side by side
-    ov = openpyxl.load_workbook(io.BytesIO(z.read(names[0])))["CBSE Result Analysis"]
+    ov = openpyxl.load_workbook(io.BytesIO(files[names[0]]))["CBSE Result Analysis"]
     assert any(r[1] == "KV 01" for r in ov.iter_rows(values_only=True))
 
 

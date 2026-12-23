@@ -1,17 +1,19 @@
 /*
- * Result Reports (Regional Office) — result-analysis tables and the
- * Excel report set for one academic year, prepared on this device from the
+ * Result Reports (Regional Office) — result-analysis tables, and every report
+ * of one academic year as Excel and PDF, prepared on this device from the
  * KV profiles stored locally. The server only supplies the list of KVs the
  * signed-in Regional Office is authorised for.
  */
 (function () {
     'use strict';
     var cfg = window.KVS_CONFIG || {}, S = window.KVSStore, E = window.KVSEngine, L = window.KVSLocal, esc = L.esc;
-    var institutions = [], regionInfo = null, records = [], ctx = null;
+    var institutions = [], regionInfo = null, records = [], ctx = null, available = {};
+    var CLASSES = ['CLASS_X', 'CLASS_XII'];
     var LH_KEY = (cfg.scope || 'ro') + '|letterhead';
 
     function $(id) { return document.getElementById(id); }
     function ay(y) { y = +y; return (y - 1) + '-' + String(y).slice(-2); }
+    function className(c) { return c === 'CLASS_X' ? 'Class X' : 'Class XII'; }
     function cls() { return document.querySelector('input[name="rpClass"]:checked').value; }
 
     function loader(target, text) {
@@ -23,13 +25,14 @@
     }
     function slim(r) { return window.KVSRegion.forEngine(r); }
 
-    /* Engine call that resends the data if the worker lost its cache. */
-    function engineCall(cmd, extra) {
-        return E.call(cmd, Object.assign({ cache_key: ctx.key }, extra)).catch(function (e) {
-            if (/RO_CACHE_MISS/.test(e.message)) return E.call(cmd, Object.assign({ cache_key: ctx.key }, ctx.payload, extra));
+    /* Engine call that sends the data only when the worker does not hold it yet. */
+    function cached(cmd, key, payload, extra) {
+        return E.call(cmd, Object.assign({ cache_key: key }, extra)).catch(function (e) {
+            if (/RO_CACHE_MISS/.test(e.message)) return E.call(cmd, Object.assign({ cache_key: key }, payload, extra));
             throw e;
         });
     }
+    function engineCall(cmd, extra) { return cached(cmd, ctx.key, ctx.payload, extra); }
 
     // --------------------------------------------------------------- setup
     function init() {
@@ -77,12 +80,12 @@
                 payload: { institutions: institutions, datasets: yr.map(slim), history: hist.map(slim), exam_year: year,
                     region_name: regionInfo ? regionInfo.name : '' }
             };
-            ['CLASS_X', 'CLASS_XII'].forEach(function (k) {
+            CLASSES.forEach(function (k) {
                 var n = yr.filter(function (r) { return r.class_level === k; }).length;
-                $(k === 'CLASS_X' ? 'rpXLabel' : 'rpXIILabel').textContent = (k === 'CLASS_X' ? 'Class X' : 'Class XII') + ' · ' + n + ' KV' + (n === 1 ? '' : 's');
+                $(k === 'CLASS_X' ? 'rpXLabel' : 'rpXIILabel').textContent = className(k) + ' · ' + n + ' KV' + (n === 1 ? '' : 's');
             });
         }
-        loader('rpReport', 'Preparing the ' + (c === 'CLASS_X' ? 'Class X' : 'Class XII') + ' report for ' + ay(year) + '…');
+        loader('rpReport', 'Preparing the ' + className(c) + ' report for ' + ay(year) + '…');
         var off = E.onProgress(function (s) { var el = document.querySelector('#rpReport [data-stage]'); if (el) el.textContent = s; });
         var first = rebuild ? E.call('ro_report_view', Object.assign({ cache_key: ctx.key, class_level: c }, ctx.payload))
             : engineCall('ro_report_view', { class_level: c });
@@ -90,20 +93,46 @@
             off();
             if (res.class_level !== c) $(res.class_level === 'CLASS_X' ? 'rpX' : 'rpXII').checked = true;
             $('rpReport').innerHTML = res.html || '<div class="glass-card-static empty-state"><h3>No valid data for this year</h3></div>';
-            updateDownloads(res.available);
+            available = res.available;
+            updateDownloads();
             $('rpContextText').textContent = 'KVs with valid data — Class X: ' + res.counts.CLASS_X + ' · Class XII: ' + res.counts.CLASS_XII +
                 ' (of ' + institutions.length + '). Pass % = passed ÷ appeared; P.I. from main-5 grades.';
         }).catch(function (e) { off(); errorBox('rpReport', e.message); });
     }
 
     // ----------------------------------------------------------- downloads
-    function updateDownloads(av) {
+    function region() { return regionInfo ? regionInfo.name : ''; }
+
+    /* Stored years of a class up to the year shown: two to five can be compared. */
+    function yearsOf(c, year) {
+        var y = {};
+        records.forEach(function (r) { if (r.class_level === c && +r.exam_year <= +year) y[r.exam_year] = true; });
+        return Object.keys(y).sort().slice(-5);
+    }
+
+    /* '' when the report can be made now, otherwise the reason why not. */
+    function missing(key) {
+        var c = cls();
+        if (key === 'hist') return yearsOf(c, ctx.year).length < 2 ? 'Needs two or more years of ' + className(c) + ' results' : '';
+        if (/_XII$/.test(key)) c = 'CLASS_XII';
+        else if (/_X$/.test(key)) c = 'CLASS_X';
+        else if (!/^(an|sec|subj):/.test(key)) return available.CLASS_X || available.CLASS_XII ? '' : 'No data for ' + ay(ctx.year);
+        return available[c] ? '' : 'No ' + className(c) + ' data for ' + ay(ctx.year);
+    }
+
+    function updateDownloads() {
+        var c = cls(), years = yearsOf(c, ctx.year);
         $('rpDownloads').hidden = false;
-        document.querySelectorAll('[data-dl]').forEach(function (b) {
-            var k = b.getAttribute('data-dl');
-            var need = /_XII$/.test(k) ? av.CLASS_XII : /_X$/.test(k) ? av.CLASS_X : (av.CLASS_X || av.CLASS_XII);
-            b.disabled = !need;
-            b.title = need ? '' : 'No data for this class in ' + ay(ctx.year);
+        document.querySelector('[data-class-name]').textContent = className(c);
+        document.querySelector('[data-analysis-link]').href = '/ro?year=' + encodeURIComponent(ctx.year) + '&class=' + c;
+        var about = { hist: className(c) + ', ' + ay(years[0]) + ' to ' + ay(ctx.year) + ', KV-wise and subject-wise',
+            all: everything().length + ' files: every report above' + (available.CLASS_X && available.CLASS_XII ? ', for Class X and XII' : '') };
+        document.querySelectorAll('#rpDownloads .dl-row').forEach(function (row) {
+            var buttons = row.querySelectorAll('[data-dl]'), key = buttons[0].getAttribute('data-dl'), why = missing(key), sub = row.querySelector('.dl-sub');
+            if (!sub.dataset.text) sub.dataset.text = sub.textContent;
+            sub.textContent = why || about[key] || sub.dataset.text;
+            row.classList.toggle('is-off', !!why);
+            buttons.forEach(function (b) { b.disabled = !!why || !!row.querySelector('.spinner-border'); });
         });
     }
 
@@ -118,22 +147,68 @@
         var s = lh.signatories || [];
         $('lhSig1').value = s[0] || '';
         $('lhSig2').value = s[1] || '';
+        checkHindi();
     }
 
-    function download(which, btn) {
+    /* Asks the engine for one file; key as in the data-dl attributes, for the year and class given. */
+    function make(key, fmt, x, c) {
+        var part = key.split(':'), args = { format: fmt, letterhead: letterhead() }, pick;
+        if (part[0] === 'an') {
+            pick = records.filter(function (r) { return r.exam_year === x.year && r.class_level === c; });
+            return cached('ro_analysis_export', 'an|' + c + '|' + x.key, { institutions: institutions, datasets: pick.map(slim), class_level: c, exam_year: x.year },
+                Object.assign(args, { scope: part.slice(1).join(':'), region_name: region() }));
+        }
+        if (part[0] === 'hist') {
+            var years = yearsOf(c, x.year);
+            pick = records.filter(function (r) { return r.class_level === c && years.indexOf(r.exam_year) >= 0; });
+            return E.call('ro_history_export', Object.assign(args, { institutions: institutions, class_level: c, years: years,
+                region_name: region(), datasets: pick.map(slim) }));
+        }
+        if (part[0] === 'sec') Object.assign(args, { section: part[1], class_level: c });
+        else if (part[0] === 'subj') Object.assign(args, { section: 'kvs', code: part[1], class_level: c });
+        else args.which = key;
+        return cached('ro_report_export', x.key, x.payload, args);
+    }
+
+    /* The files of "All reports together": [folder, key, class, name shown while it is made] */
+    function everything() {
+        var list = [['overview', 'A'], ['analysis', 'B'], ['tables', 'C'], ['subject_X', 'D'], ['subject_XII', 'E'], ['pi_X', 'F'], ['pi_XII', 'G']]
+            .filter(function (r) { return !missing(r[0]); }).map(function (r) { return ['Result tables', r[0], null, 'report ' + r[1]]; });
+        CLASSES.forEach(function (c) {
+            if (available[c]) list.push(['Regional Analysis', 'an:all', c, 'Regional Analysis, ' + className(c)], ['Regional Analysis', 'an:kv:all', c, 'each KV, ' + className(c)]);
+            if (available[c] && yearsOf(c, ctx.year).length > 1) list.push(['Comparison of years', 'hist', c, 'comparison of years, ' + className(c)]);
+        });
+        return list;
+    }
+
+    function makeAll(fmt, x, say) {
+        var list = everything(), files = [];
+        return list.reduce(function (before, item, i) {
+            return before.then(function () {
+                say('Preparing file ' + (i + 1) + ' of ' + list.length + ': ' + item[3] + '…');
+                return make(item[1], fmt, x, item[2]);
+            }).then(function (res) { files.push({ name: item[0] + '/' + res.filename, file_b64: res.file_b64 }); });
+        }, Promise.resolve()).then(function () {
+            say('Putting the ' + files.length + ' files together…');
+            var place = (region() || 'region').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+            return E.call('zip_export', { files: files, filename: x.year + '_All_Reports_' + (fmt === 'pdf' ? 'PDF' : 'Excel') + '_(RO_' + place + ').zip' });
+        });
+    }
+
+    function download(btn) {
+        var key = btn.getAttribute('data-dl'), fmt = btn.getAttribute('data-fmt'), row = btn.closest('.dl-row'), x = ctx, c = cls();
         var state = $('rpDlState');
-        btn.disabled = true;
-        state.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Preparing ' + esc(btn.querySelector('.dt-title').textContent) +
-            ' on this device… <span data-dlstage></span>';
-        var off = E.onProgress(function (s) { var el = state.querySelector('[data-dlstage]'); if (el) el.textContent = s; });
-        engineCall('ro_report_export', { which: which, letterhead: letterhead() }).then(function (res) {
-            off();
-            L.saveB64(res.file_b64, res.filename);
-            state.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Downloaded ' + esc(res.filename) + '.</span>';
+        function say(text, kind, icon) {
+            if (row) state.innerHTML = '<span class="' + (kind || 'text-muted') + '">' + (icon ? '<i class="bi ' + icon + ' me-1"></i>' : '') + esc(text) + '</span>';
+        }
+        say('Preparing ' + (row ? row.querySelector('.dl-title').textContent : '') + ' on this device…');
+        window.KVSRegion.saveFile(btn, btn.closest('.btn-group').querySelectorAll('button'), function () {
+            return key === 'all' ? makeAll(fmt, x, say) : make(key, fmt, x, c);
+        }).then(function (res) {
+            say('Downloaded ' + res.filename, 'text-success', 'bi-check-circle');
         }).catch(function (e) {
-            off();
-            state.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>' + esc(e.message) + '</span>';
-        }).then(function () { btn.disabled = false; });
+            if (row) say(e.message, 'text-danger', 'bi-exclamation-triangle'); else alert(e.message);
+        }).then(updateDownloads);
     }
 
     // ------------------------------------------------------- report panes
@@ -170,10 +245,12 @@
             root.querySelectorAll('[data-subpane]').forEach(function (p) { p.hidden = p.getAttribute('data-subpane') !== v; });
             return;
         }
-        if ((t = e.target.closest('[data-dl]'))) { if (!t.disabled) download(t.getAttribute('data-dl'), t); }
+        if ((t = e.target.closest('[data-dl]')) && !t.disabled) download(t);
     });
     document.addEventListener('change', function (e) { if (e.target.id === 'rpSubject') openSubject(e.target.value); });
 
+    function checkHindi() { $('lhNote').hidden = !/[\u0900-\u097F]/.test(['lhOffice', 'lhAddress', 'lhSig1', 'lhSig2'].map(function (i) { return $(i).value; }).join('')); }
+    $('rpLetterhead').addEventListener('input', checkHindi);
     $('lhSave').addEventListener('click', function () {
         S.setSetting(LH_KEY, letterhead()).then(function () { $('lhState').textContent = 'Saved. Used for every report you download from this browser.'; },
             function (e) { $('lhState').textContent = e.message; });

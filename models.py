@@ -192,6 +192,22 @@ class User(Base):
     region = relationship("Region")
 
 
+class PasswordReset(Base):
+    """
+    Password help for an account. ``kind``:
+      REQUEST  the user asked for help (shown to the Superadmin)
+      TEMP     the Superadmin gave a temporary password that must be changed at the next login
+    A row is closed once ``used_at`` is set.
+    """
+    __tablename__ = "password_resets"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    kind = Column(String(10), nullable=False)
+    created_at = Column(DateTime, default=get_ist_time)
+    used_at = Column(DateTime, nullable=True)
+
+
 class AccountAuditLog(Base):
     __tablename__ = "account_audit_log"
 

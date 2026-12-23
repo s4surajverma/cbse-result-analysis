@@ -1,13 +1,15 @@
 {# One subject of the regional report: every KV's B/G/Tot result and the KVs ranked by subject P.I. #}
+{% import "local/_ro_macros.html" as m %}
 {% set G = r.grades %}
 {% macro n(v) %}{{ v|format_number if v is not none else '—' }}{% endmacro %}
 {% macro cells(f) %}{% if not f.registered %}<td colspan="15" class="text-center text-muted">NIL</td>{% else %}<td class="text-center">{{ f.appeared }}</td><td class="text-center">{{ f.passed }}</td><td class="text-center">{{ n(f.pass_pct) }}</td>{% for g in G %}<td class="text-center">{{ f.grades[g] }}</td>{% endfor %}<td class="text-center">{{ f.entries }}</td><td class="text-center">{{ n(f.nxw) }}</td><td class="text-center fw-semibold">{{ n(f.pi) }}</td>{% endif %}{% endmacro %}
 {% set T = s.total.T %}
-<div class="d-flex flex-wrap gap-3 small mb-3">
+<div class="d-flex flex-wrap align-items-center gap-3 small mb-3">
     <span><strong>{{ s.label }}</strong></span>
     <span>KVs <strong>{{ s.kvs|length }}</strong></span><span>Appeared <strong>{{ T.appeared }}</strong></span>
     <span>Pass % <strong>{{ n(T.pass_pct) }}</strong></span><span>P.I. <strong>{{ n(T.pi) }}</strong></span>
     <span>A1 <strong>{{ T.a1 }}</strong></span><span>Highest marks <strong>{{ T.max_marks }}</strong></span>
+    <div class="ms-auto">{{ m.files('subj:' ~ s.code) }}</div>
 </div>
 <ul class="nav nav-pills nav-sm mb-2" role="tablist">
     <li class="nav-item"><button type="button" class="nav-link active" data-subview="rank">P.I. ranking of KVs</button></li>
